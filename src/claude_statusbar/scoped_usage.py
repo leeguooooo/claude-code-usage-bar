@@ -38,22 +38,32 @@ def parse_limits(data):
 
 
 def _credential_sources():
-    """Where Claude Code keeps this profile's login: the credentials file and
-    the macOS keychain service name.
+    """Where Claude Code keeps the ambient profile's login: the credentials
+    file and the macOS keychain service name, resolved the way Claude Code
+    does (checked against 2.1.332):
 
-    A CLAUDE_CONFIG_DIR profile keeps its own login, so the file lives inside
-    that dir and the keychain item is `Claude Code-credentials-<sha256(dir)[:8]>`
-    (hash of the NFC-normalized env value, as Claude Code computes it). Reading
-    the default item there would fetch another profile's limits, or none."""
+    - CLAUDE_SECURESTORAGE_CONFIG_DIR, when set, wins; set but empty means
+      the default store (~/.claude, unsuffixed item).
+    - else a CLAUDE_CONFIG_DIR profile keeps its own login: the file inside
+      that dir and the item `Claude Code-credentials-<sha256(dir)[:8]>`.
+    - else ~/.claude/.credentials.json and `Claude Code-credentials`.
+
+    The hash is over the NFC-normalized value exactly as given (no `~`
+    expansion, trailing slash kept), and the file path is not expanded
+    either, so a literal `~` resolves the same way it does for Claude Code.
+    Reading the default item for a profile would fetch another login's
+    limits, or none."""
     import os
     import unicodedata
-    env = os.environ.get('CLAUDE_CONFIG_DIR')
-    if not env:
-        return Path.home() / '.claude' / '.credentials.json', 'Claude Code-credentials'
-    config_dir = unicodedata.normalize('NFC', env)
-    suffix = hashlib.sha256(config_dir.encode()).hexdigest()[:8]
-    return (Path(os.path.expanduser(config_dir)) / '.credentials.json',
-            'Claude Code-credentials-' + suffix)
+    default_dir = Path.home() / '.claude'
+    store = os.environ.get('CLAUDE_SECURESTORAGE_CONFIG_DIR')
+    if store is None:
+        store = os.environ.get('CLAUDE_CONFIG_DIR') or ''
+    if not store:
+        return default_dir / '.credentials.json', 'Claude Code-credentials'
+    store = unicodedata.normalize('NFC', store)
+    suffix = hashlib.sha256(store.encode()).hexdigest()[:8]
+    return Path(store) / '.credentials.json', 'Claude Code-credentials-' + suffix
 
 
 def _token():
