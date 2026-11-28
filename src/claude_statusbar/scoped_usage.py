@@ -37,9 +37,29 @@ def parse_limits(data):
     return result[:8]
 
 
+def _credential_sources():
+    """Where Claude Code keeps this profile's login: the credentials file and
+    the macOS keychain service name.
+
+    A CLAUDE_CONFIG_DIR profile keeps its own login, so the file lives inside
+    that dir and the keychain item is `Claude Code-credentials-<sha256(dir)[:8]>`
+    (hash of the NFC-normalized env value, as Claude Code computes it). Reading
+    the default item there would fetch another profile's limits, or none."""
+    import os
+    import unicodedata
+    env = os.environ.get('CLAUDE_CONFIG_DIR')
+    if not env:
+        return Path.home() / '.claude' / '.credentials.json', 'Claude Code-credentials'
+    config_dir = unicodedata.normalize('NFC', env)
+    suffix = hashlib.sha256(config_dir.encode()).hexdigest()[:8]
+    return (Path(os.path.expanduser(config_dir)) / '.credentials.json',
+            'Claude Code-credentials-' + suffix)
+
+
 def _token():
+    credentials_file, service = _credential_sources()
     try:
-        text = (Path.home() / '.claude' / '.credentials.json').read_text()
+        text = credentials_file.read_text()
     except OSError:
         import sys
         if sys.platform != 'darwin':
@@ -57,7 +77,7 @@ def _token():
         for extra in lookups:
             # Token stays on a private pipe, never in argv, logs, or a cache.
             p = subprocess.run(['/usr/bin/security', 'find-generic-password',
-                                '-s', 'Claude Code-credentials', *extra, '-w'],
+                                '-s', service, *extra, '-w'],
                                capture_output=True, text=True, encoding="utf-8",
                                errors="replace", timeout=2)
             if p.returncode:

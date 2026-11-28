@@ -194,6 +194,7 @@ def test_scoped_token_prefers_the_login_users_keychain_item(tmp_path, monkeypatc
     monkeypatch.setattr(scoped_usage.Path, 'home', lambda: tmp_path)
     monkeypatch.setattr(sys, 'platform', 'darwin')
     monkeypatch.setattr('getpass.getuser', lambda: 'fixture-user')
+    monkeypatch.delenv('CLAUDE_CONFIG_DIR', raising=False)
     calls = []
 
     def fake_run(argv, **kwargs):
@@ -216,3 +217,35 @@ def test_scoped_token_prefers_the_login_users_keychain_item(tmp_path, monkeypatc
     monkeypatch.setattr(subprocess, 'run', lambda argv, **k: subprocess.CompletedProcess(
         argv, 0, json.dumps({'claudeAiOauth': {'accessToken': ''}}), ''))
     assert scoped_usage._token() is None
+
+
+def test_scoped_token_follows_claude_config_dir(tmp_path, monkeypatch):
+    """A CLAUDE_CONFIG_DIR profile keeps its own login: the credentials file
+    inside that dir, the keychain item suffixed with sha256(dir)[:8]."""
+    import hashlib
+    from claude_statusbar import scoped_usage
+    profile = tmp_path / 'claude-work'
+    profile.mkdir()
+    monkeypatch.setattr(scoped_usage.Path, 'home', lambda: tmp_path)
+    monkeypatch.setenv('CLAUDE_CONFIG_DIR', str(profile))
+    (tmp_path / '.claude').mkdir()
+    (tmp_path / '.claude' / '.credentials.json').write_text(
+        json.dumps({'claudeAiOauth': {'accessToken': 'default'}}))
+    (profile / '.credentials.json').write_text(
+        json.dumps({'claudeAiOauth': {'accessToken': 'profile'}}))
+    assert scoped_usage._token() == 'profile'
+
+    # No file in the profile: macOS asks the profile's own keychain item.
+    (profile / '.credentials.json').unlink()
+    monkeypatch.setattr(sys, 'platform', 'darwin')
+    monkeypatch.setattr('getpass.getuser', lambda: 'fixture-user')
+    services = []
+
+    def fake_run(argv, **kwargs):
+        services.append(argv[argv.index('-s') + 1])
+        return subprocess.CompletedProcess(
+            argv, 0, json.dumps({'claudeAiOauth': {'accessToken': 'kc'}}), '')
+    monkeypatch.setattr(subprocess, 'run', fake_run)
+    assert scoped_usage._token() == 'kc'
+    suffix = hashlib.sha256(str(profile).encode()).hexdigest()[:8]
+    assert services == ['Claude Code-credentials-' + suffix]
