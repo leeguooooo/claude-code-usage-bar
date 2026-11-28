@@ -49,8 +49,9 @@ def _credential_sources():
     - else ~/.claude/.credentials.json and `Claude Code-credentials`.
 
     The hash is over the NFC-normalized value exactly as given (no `~`
-    expansion, trailing slash kept), and the file path is not expanded
-    either, so a literal `~` resolves the same way it does for Claude Code.
+    expansion, trailing slash kept); the file path is only normalized
+    lexically, so a literal `~` or `..` resolves the same way it does for
+    Claude Code.
     Reading the default item for a profile would fetch another login's
     limits, or none."""
     import os
@@ -63,7 +64,10 @@ def _credential_sources():
         return default_dir / '.credentials.json', 'Claude Code-credentials'
     store = unicodedata.normalize('NFC', store)
     suffix = hashlib.sha256(store.encode()).hexdigest()[:8]
-    return Path(store) / '.credentials.json', 'Claude Code-credentials-' + suffix
+    # Lexical normalization like Node's path.join (`..` collapsed, symlinks
+    # and `~` left alone); the hash above stays on the value as given.
+    credentials_file = Path(os.path.normpath(os.path.join(store, '.credentials.json')))
+    return credentials_file, 'Claude Code-credentials-' + suffix
 
 
 def _token():

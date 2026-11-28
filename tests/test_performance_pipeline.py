@@ -197,6 +197,7 @@ def test_scoped_token_prefers_the_login_users_keychain_item(tmp_path, monkeypatc
     monkeypatch.setattr(sys, 'platform', 'darwin')
     monkeypatch.setattr('getpass.getuser', lambda: 'fixture-user')
     monkeypatch.delenv('CLAUDE_CONFIG_DIR', raising=False)
+    monkeypatch.delenv('CLAUDE_SECURESTORAGE_CONFIG_DIR', raising=False)
     calls = []
 
     def fake_run(argv, **kwargs):
@@ -288,5 +289,17 @@ def test_scoped_token_reads_the_profile_credentials_file(tmp_path, monkeypatch):
     monkeypatch.setenv('HOME', str(tmp_path))
     monkeypatch.setenv('CLAUDE_CONFIG_DIR', '~/expanded')
     assert scoped_usage._token() == 'literal'
+    # `..` collapses lexically, as Node's path.join does, even through a
+    # directory that does not exist.
+    monkeypatch.setenv('CLAUDE_CONFIG_DIR', str(tmp_path / 'missing' / '..' / 'claude-work'))
+    assert scoped_usage._token() == 'profile'
     monkeypatch.setenv('CLAUDE_CONFIG_DIR', str(tmp_path / 'missing'))
     assert scoped_usage._token() is None  # no fallback to ~/.claude
+
+    # The secure-storage override picks the file too; empty means ~/.claude.
+    write(tmp_path / 'shared-store', 'shared')
+    monkeypatch.setenv('CLAUDE_CONFIG_DIR', str(tmp_path / 'claude-work'))
+    monkeypatch.setenv('CLAUDE_SECURESTORAGE_CONFIG_DIR', str(tmp_path / 'shared-store'))
+    assert scoped_usage._token() == 'shared'
+    monkeypatch.setenv('CLAUDE_SECURESTORAGE_CONFIG_DIR', '')
+    assert scoped_usage._token() == 'default'
