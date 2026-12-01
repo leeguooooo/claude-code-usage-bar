@@ -9,6 +9,11 @@ For a quick overview of the latest release, see the
 
 ---
 
+## v3.53.4 — 2026-12-01
+
+### Fixed
+- 设了 `CLAUDE_CONFIG_DIR`（或 `CLAUDE_SECURESTORAGE_CONFIG_DIR`）时，各模型单独额度不显示：取 token 只读默认的 `~/.claude/.credentials.json` 和 `Claude Code-credentials` 钥匙串条目。现在按 Claude Code 的规则读该配置目录自己的凭据文件和 `Claude Code-credentials-<sha256(dir)[:8]>` 条目，找不到也不退回默认账号。（#84，感谢 @j3tm0t0 #85）
+
 ## v3.53.3 — 2026-11-19
 
 ### Fixed
