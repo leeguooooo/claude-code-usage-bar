@@ -4,6 +4,8 @@ import sys
 import time
 from datetime import datetime, timedelta, timezone
 
+import pytest
+
 from claude_statusbar import activity, daemon, git_cache, _git_refresh
 
 
@@ -194,6 +196,8 @@ def test_scoped_token_prefers_the_login_users_keychain_item(tmp_path, monkeypatc
     monkeypatch.setattr(scoped_usage.Path, 'home', lambda: tmp_path)
     monkeypatch.setattr(sys, 'platform', 'darwin')
     monkeypatch.setattr('getpass.getuser', lambda: 'fixture-user')
+    monkeypatch.delenv('CLAUDE_CONFIG_DIR', raising=False)
+    monkeypatch.delenv('CLAUDE_SECURESTORAGE_CONFIG_DIR', raising=False)
     calls = []
 
     def fake_run(argv, **kwargs):
@@ -216,3 +220,86 @@ def test_scoped_token_prefers_the_login_users_keychain_item(tmp_path, monkeypatc
     monkeypatch.setattr(subprocess, 'run', lambda argv, **k: subprocess.CompletedProcess(
         argv, 0, json.dumps({'claudeAiOauth': {'accessToken': ''}}), ''))
     assert scoped_usage._token() is None
+
+
+
+# Reference suffixes computed with Node's crypto (what Claude Code uses):
+# createHash('sha256').update(dir).digest('hex').substring(0, 8)
+@pytest.mark.parametrize('env, service', [
+    ({}, 'Claude Code-credentials'),
+    ({'CLAUDE_CONFIG_DIR': ''}, 'Claude Code-credentials'),
+    ({'CLAUDE_CONFIG_DIR': '/Users/fixture/.claude-work'},
+     'Claude Code-credentials-82a82e55'),
+    # Hashed exactly as given: trailing slash and literal `~` are kept.
+    ({'CLAUDE_CONFIG_DIR': '/Users/fixture/.claude-work/'},
+     'Claude Code-credentials-1699c16c'),
+    ({'CLAUDE_CONFIG_DIR': '~/.claude-work'}, 'Claude Code-credentials-250d1b22'),
+    # NFD input is normalized to NFC before hashing.
+    ({'CLAUDE_CONFIG_DIR': '/Users/fixture/cafe\u0301'},
+     'Claude Code-credentials-1a85c659'),
+    # The secure-storage override wins; set-but-empty means the default store.
+    ({'CLAUDE_CONFIG_DIR': '/Users/fixture/.claude-work',
+      'CLAUDE_SECURESTORAGE_CONFIG_DIR': '/Users/fixture/shared-store'},
+     'Claude Code-credentials-2a2b7b82'),
+    ({'CLAUDE_CONFIG_DIR': '/Users/fixture/.claude-work',
+      'CLAUDE_SECURESTORAGE_CONFIG_DIR': ''}, 'Claude Code-credentials'),
+])
+def test_scoped_keychain_service_matches_claude_code(env, service, tmp_path, monkeypatch):
+    import getpass
+    from claude_statusbar import scoped_usage
+    monkeypatch.setattr(scoped_usage.Path, 'home', lambda: tmp_path)
+    monkeypatch.setattr(sys, 'platform', 'darwin')
+    monkeypatch.setattr(getpass, 'getuser', lambda: 'fixture-user')
+    monkeypatch.chdir(tmp_path)
+    for key in ('CLAUDE_CONFIG_DIR', 'CLAUDE_SECURESTORAGE_CONFIG_DIR'):
+        monkeypatch.delenv(key, raising=False)
+    for key, value in env.items():
+        monkeypatch.setenv(key, value)
+    services = []
+
+    def fake_run(argv, **kwargs):
+        services.append(argv[argv.index('-s') + 1])
+        return subprocess.CompletedProcess(argv, 44, '', '')
+    monkeypatch.setattr(subprocess, 'run', fake_run)
+    assert scoped_usage._token() is None
+    # A missing profile item never falls back to another profile's item.
+    assert services and set(services) == {service}
+
+
+def test_scoped_token_reads_the_profile_credentials_file(tmp_path, monkeypatch):
+    """The profile's file wins over ~/.claude's; a literal `~` is not expanded
+    (Claude Code joins it as a relative path)."""
+    from claude_statusbar import scoped_usage
+    monkeypatch.setattr(scoped_usage.Path, 'home', lambda: tmp_path)
+    monkeypatch.setattr(sys, 'platform', 'linux')
+    monkeypatch.delenv('CLAUDE_SECURESTORAGE_CONFIG_DIR', raising=False)
+    monkeypatch.chdir(tmp_path)
+
+    def write(path, token):
+        path.mkdir(parents=True, exist_ok=True)
+        (path / '.credentials.json').write_text(
+            json.dumps({'claudeAiOauth': {'accessToken': token}}))
+    write(tmp_path / '.claude', 'default')
+    write(tmp_path / 'claude-work', 'profile')
+    write(tmp_path / 'expanded', 'expanded')
+    write(tmp_path / '~' / 'expanded', 'literal')
+
+    monkeypatch.setenv('CLAUDE_CONFIG_DIR', str(tmp_path / 'claude-work'))
+    assert scoped_usage._token() == 'profile'
+    monkeypatch.setenv('HOME', str(tmp_path))
+    monkeypatch.setenv('CLAUDE_CONFIG_DIR', '~/expanded')
+    assert scoped_usage._token() == 'literal'
+    # `..` collapses lexically, as Node's path.join does, even through a
+    # directory that does not exist.
+    monkeypatch.setenv('CLAUDE_CONFIG_DIR', str(tmp_path / 'missing' / '..' / 'claude-work'))
+    assert scoped_usage._token() == 'profile'
+    monkeypatch.setenv('CLAUDE_CONFIG_DIR', str(tmp_path / 'missing'))
+    assert scoped_usage._token() is None  # no fallback to ~/.claude
+
+    # The secure-storage override picks the file too; empty means ~/.claude.
+    write(tmp_path / 'shared-store', 'shared')
+    monkeypatch.setenv('CLAUDE_CONFIG_DIR', str(tmp_path / 'claude-work'))
+    monkeypatch.setenv('CLAUDE_SECURESTORAGE_CONFIG_DIR', str(tmp_path / 'shared-store'))
+    assert scoped_usage._token() == 'shared'
+    monkeypatch.setenv('CLAUDE_SECURESTORAGE_CONFIG_DIR', '')
+    assert scoped_usage._token() == 'default'

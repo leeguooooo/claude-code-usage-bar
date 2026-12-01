@@ -37,9 +37,43 @@ def parse_limits(data):
     return result[:8]
 
 
+def _credential_sources():
+    """Where Claude Code keeps the ambient profile's login: the credentials
+    file and the macOS keychain service name, resolved the way Claude Code
+    does (checked against 2.1.332):
+
+    - CLAUDE_SECURESTORAGE_CONFIG_DIR, when set, wins; set but empty means
+      the default store (~/.claude, unsuffixed item).
+    - else a CLAUDE_CONFIG_DIR profile keeps its own login: the file inside
+      that dir and the item `Claude Code-credentials-<sha256(dir)[:8]>`.
+    - else ~/.claude/.credentials.json and `Claude Code-credentials`.
+
+    The hash is over the NFC-normalized value exactly as given (no `~`
+    expansion, trailing slash kept); the file path is only normalized
+    lexically, so a literal `~` or `..` resolves the same way it does for
+    Claude Code.
+    Reading the default item for a profile would fetch another login's
+    limits, or none."""
+    import os
+    import unicodedata
+    default_dir = Path.home() / '.claude'
+    store = os.environ.get('CLAUDE_SECURESTORAGE_CONFIG_DIR')
+    if store is None:
+        store = os.environ.get('CLAUDE_CONFIG_DIR') or ''
+    if not store:
+        return default_dir / '.credentials.json', 'Claude Code-credentials'
+    store = unicodedata.normalize('NFC', store)
+    suffix = hashlib.sha256(store.encode()).hexdigest()[:8]
+    # Lexical normalization like Node's path.join (`..` collapsed, symlinks
+    # and `~` left alone); the hash above stays on the value as given.
+    credentials_file = Path(os.path.normpath(os.path.join(store, '.credentials.json')))
+    return credentials_file, 'Claude Code-credentials-' + suffix
+
+
 def _token():
+    credentials_file, service = _credential_sources()
     try:
-        text = (Path.home() / '.claude' / '.credentials.json').read_text()
+        text = credentials_file.read_text()
     except OSError:
         import sys
         if sys.platform != 'darwin':
@@ -57,7 +91,7 @@ def _token():
         for extra in lookups:
             # Token stays on a private pipe, never in argv, logs, or a cache.
             p = subprocess.run(['/usr/bin/security', 'find-generic-password',
-                                '-s', 'Claude Code-credentials', *extra, '-w'],
+                                '-s', service, *extra, '-w'],
                                capture_output=True, text=True, encoding="utf-8",
                                errors="replace", timeout=2)
             if p.returncode:
