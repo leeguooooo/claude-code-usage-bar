@@ -174,8 +174,20 @@ def _stack(segs: list, sep: str, labels: list, scoped: list,
     if visible_width(row) <= max_width:
         lines, cur = [], row
     else:
-        lines = _align_quotas(quota, max_width)
-        cur = None
+        # Pack bars greedily (phones: every row counts); one bar per row
+        # gets right-aligned labels so the bars line up.
+        rows = []
+        for item in quota:
+            if rows and visible_width(sep.join(s for _, s in rows[-1] + [item])) <= max_width:
+                rows[-1].append(item)
+            else:
+                rows.append([item])
+        if all(len(r) == 1 for r in rows):
+            lines = _align_quotas(quota, max_width)
+        else:
+            lines = [sep.join(s for _, s in r) for r in rows]
+        # The rest may continue on the last bar row when it fits.
+        cur = lines.pop()
     for seg in rest:
         if cur is None:
             cur = seg
@@ -263,7 +275,8 @@ def _aurora_model_matches(model, label: str) -> bool:
 
 
 def _aurora_scoped_segment(theme: Theme, bar_glyph: str, reset_7d: str,
-                           use_color: bool, model: str = ""):
+                           use_color: bool, model: str = "",
+                           compact: bool = False):
     """Per-model weekly limit in aurora's own look: `Fable ■■■■■■■■ 59%`.
 
     The bar is shorter than the 12-cell 5h/7d bars so it reads as a sub-limit
@@ -283,10 +296,11 @@ def _aurora_scoped_segment(theme: Theme, bar_glyph: str, reset_7d: str,
         col = _fg(rgb) if rgb is not None else ink
         head = (f"{accent}{name}" if model and _aurora_model_matches(model, label)
                 else f"{mute}{label}")
-        out = (f"{head}{RESET} {_aurora_bar(pct, 8, theme, cell)} "
+        out = (f"{head}{RESET} {_aurora_bar(pct, 4 if compact else 8, theme, cell)} "
                f"{col}{BOLD}{int(round(pct)):>2}%{RESET}")
         reset = _aurora_countdown(remaining)
-        if reset != reset_7d:
+        # Compact (phone) rows drop it when the 7d reset is on the line anyway.
+        if reset != reset_7d and not (compact and reset_7d):
             out += f" {edge}⏰{mute}{reset}{RESET}"
         return out if use_color else _strip(out)
     return segment
@@ -312,6 +326,7 @@ def render_aurora(
     quota_stale: bool = False,
     scoped_segments=(),
     model_in_scoped: bool = False,
+    compact: bool = False,
     _segments=None,
     **_ignored,
 ) -> str:
@@ -337,7 +352,7 @@ def render_aurora(
     def window(label, p, chip, forecast, reset, emoji=""):
         rgb = window_severity_rgb(p, chip, theme,
                                   warning_threshold, critical_threshold)
-        out = (f"{MUTE}{label}{RESET} {bar(p, 12)} {pct_text(p, rgb)} "
+        out = (f"{MUTE}{label}{RESET} {bar(p, wide)} {pct_text(p, rgb)} "
                f"{EDGE}⏰{MUTE}{reset or '--'}{emoji}{RESET}")
         if chip:
             out += " " + _render_projection(chip, theme, True)
@@ -348,12 +363,14 @@ def render_aurora(
 
     sep = _line_separator(render_aurora, theme, density)
     parts = []
+    # Compact: half-length bars so a phone-width pane needs fewer rows.
+    wide, short = (6, 4) if compact else (12, 6)
 
     if no_quota:
         rgb = _severity_color(theme, ctx_pct, _CW, _CC)
         size = _aurora_ctx_size(model)
         size = f"{INK}{size}{RESET} " if size else ""
-        parts.append(f"{MUTE}ctx{RESET} {size}{bar(ctx_pct, 12)} {pct_text(ctx_pct, rgb)}")
+        parts.append(f"{MUTE}ctx{RESET} {size}{bar(ctx_pct, wide)} {pct_text(ctx_pct, rgb)}")
     elif quota_stale and msgs_pct is None and weekly_pct is None:
         parts.append(f"{_fg(theme.s_warn)}⟳ 5h/7d stale·restart{RESET}")
     else:
@@ -382,10 +399,11 @@ def render_aurora(
             parts.append(f"{accent}{name}{RESET}")
         # The window size (`1M` vs `200k`) is the one thing the bar and %
         # can't say — the model name alone doesn't tell 1M from 200k.
+        # Text only: a ctx bar reads as one more quota bar. The window size
+        # (`1M` vs `200k`) is what the model name alone can't tell.
         size = _aurora_ctx_size(model)
-        size = f"{INK}{size}{RESET} " if size else ""
-        parts.append(f"{MUTE}ctx{RESET} {size}{bar(ctx_pct, 6)} "
-                     f"{_fg(rgb)}{int(round(ctx_pct))}%{RESET}")
+        size = f"{MUTE}·{INK}{size}{RESET}" if size else ""
+        parts.append(f"{MUTE}ctx {_fg(rgb)}{int(round(ctx_pct))}%{RESET}{size}")
     else:
         parts.append(f"{accent}{model}{RESET}")
 
@@ -1069,9 +1087,9 @@ def render(style: str, **kwargs) -> str:
     render_kwargs = dict(kwargs)
     stack = narrow_layout == "stack" and max_width is not None and max_width > 0
 
-    def rendered_parts():
+    def rendered_parts(**extra):
         parts = []
-        line = fn(**render_kwargs, _segments=parts)
+        line = fn(**render_kwargs, **extra, _segments=parts)
         return line, parts
 
     def compose():
@@ -1088,14 +1106,16 @@ def render(style: str, **kwargs) -> str:
             return limit_parts(
                 per_model_limits, theme, use_color,
                 kwargs.get('warning_threshold'),
-                kwargs.get('critical_threshold'), per_model_projection,
+                kwargs.get('critical_threshold'),
+                per_model_projection and not render_kwargs.get("compact"),
                 max_width=max_width if stack else None,
                 segment_fn=_aurora_scoped_segment(
                     theme, render_kwargs.get("bar_glyph", "block"),
                     # Only a 7d window drawn on the line makes the reset redundant.
                     render_kwargs.get("reset_7d", "")
                     if "7d" in _quota_labels(fn, render_kwargs) else "",
-                    use_color, model) if aurora else None)
+                    use_color, model,
+                    bool(render_kwargs.get("compact"))) if aurora else None)
 
         if per_model_limits:
             scoped_parts = scoped_for()
@@ -1113,6 +1133,10 @@ def render(style: str, **kwargs) -> str:
                         scoped_segments=[seg for _, seg in inline_parts])
             if not max_width or max_width <= 0 or visible_width(inline) <= max_width:
                 return inline
+            if stack and merged:
+                # Keep the merge when re-flowing too: one fewer segment/row.
+                line, parts = rendered_parts(model_in_scoped=True)
+                scoped_parts = inline_parts
         scoped = (_line_separator(fn, theme, render_kwargs.get("density", "regular"),
                                   use_color) if aurora else ' | ').join(
             seg for _, seg in scoped_parts)
@@ -1146,6 +1170,16 @@ def render(style: str, **kwargs) -> str:
         return visible_width(text.split("\n", 1)[0]) <= max_width
 
     out = compose()
+
+    # Phone-height matters as much as width: when stacking spilled line 1
+    # onto extra rows, try half-length bars and keep them if that saves rows.
+    if stack and fn is render_aurora and "\n" in out:
+        render_kwargs["compact"] = True
+        tight = compose()
+        if tight.count("\n") < out.count("\n"):
+            out = tight
+        else:
+            render_kwargs["compact"] = False
 
     # Preserve core quota/model signal before hard clipping. Optional segments
     # disappear in stable least-important-first order; selected style stays put.

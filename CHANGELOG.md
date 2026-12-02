@@ -12,10 +12,8 @@ For a quick overview of the latest release, see the
 ## v3.54.0 — 2026-12-02
 
 ### Changed
-- 窄终端（手机终端、分屏）默认改为折行（`narrow_layout` 默认 `stack`）：第一行放不下时额度条各占一行，模型、ctx 等挪到下一行，不再把模型和 ctx 截掉。要单行可 `cs config set narrow_layout drop`。
-
-### Added
-- aurora 的 ctx 段显示上下文窗口大小：`ctx 1M ■■■■■■ 12%` / `ctx 200k …`，一眼看出是 1M 还是 200k。
+- 窄终端（手机终端、分屏）默认改为折行（`narrow_layout` 默认 `stack`），不再把模型和 ctx 截掉。折行时尽量少占行：额度条改短一半、能并排就并排，模型/ctx 可以接在最后一行额度条后面。38 列手机上通常两行就够。要单行可 `cs config set narrow_layout drop`。
+- aurora 的 ctx 段去掉进度条，改成文字并带上下文窗口大小：`ctx 12%·1M` / `ctx 12%·200k`，不再和额度条混在一起，也能一眼看出是 1M 还是 200k。
 
 ---
 

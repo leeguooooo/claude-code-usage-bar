@@ -25,11 +25,12 @@ def _line(model, **kw):
 
 def test_ctx_segment_shows_size():
     out = _line("Opus 5.5(118.0k/1.0M)")
-    assert "ctx 1M ■" in out and "118.0k" not in out
+    assert "ctx 12%·1M" in out and "118.0k" not in out
+    assert "■" not in out.split("ctx", 1)[1]  # no bar: it would read as a quota
 
 
 def test_ctx_segment_without_size_unchanged():
-    assert "ctx ■" in _line("Opus 5.5")
+    assert _line("Opus 5.5").endswith("ctx 12%")
 
 
 def test_no_quota_ctx_shows_size():

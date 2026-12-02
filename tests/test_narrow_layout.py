@@ -84,9 +84,9 @@ def test_bars_share_a_row_when_they_fit_together(style):
 def test_per_model_bars_join_the_stack_right_aligned(style):
     limits = [dict(label="Fable", percent=20, resets_at=time.time() + 3 * 86400)]
     out = _render(style, 70, per_model_limits=limits).split("\n")
-    assert out[0].startswith("   5h")
-    assert out[1].startswith("   7d")
-    assert out[2].startswith("Fable")
+    # Bars pack greedily — phones can't spare a row per bar.
+    assert "Fable" in "\n".join(out[:2])
+    assert len(out) <= 4
     assert all(visible_width(line) <= 70 for line in out)
 
 
@@ -238,7 +238,7 @@ def test_aurora_puts_per_model_limit_on_line_one_after_the_quotas():
     # Same reset as the 7d window right before it: not repeated.
     assert segs[2] == "Fable ■■■■■■■■ 59%"
     assert segs[3] == "Opus 5.5"
-    assert segs[4] == "ctx 1M ■■■■■■ 63%"
+    assert segs[4] == "ctx 63%·1M"
 
 
 def test_aurora_per_model_limit_shows_its_own_reset_when_it_differs():
@@ -264,7 +264,7 @@ def test_aurora_merges_the_session_models_own_limit_into_the_model_segment():
                   model="Fable 5.2(70.0k/1.0M)", reset_7d="2d18h", ctx_pct=13,
                   projection_5h="", projection_7d="", per_model_projection=False)
     segs = out.split(" │ ")
-    assert segs[2:4] == ["Fable 5.2 ■■■■■■■■ 59%", "ctx 1M ■■■■■■ 13%"]
+    assert segs[2:4] == ["Fable 5.2 ■■■■■■■■ 59%", "ctx 13%·1M"]
     assert out.count("Fable") == 1
 
 
@@ -284,4 +284,5 @@ def test_phone_width_keeps_model_and_ctx():
                  reset_5h="--", reset_7d="3d17h", model="Opus 5.5(118.0k/1.0M)",
                  ctx_pct=12, warning_threshold=30.0, critical_threshold=70.0)
     assert all(visible_width(line) <= 38 for line in out.split("\n"))
-    assert "Opus 5.5" in out and "ctx 1M" in out and "…" not in out
+    assert "Opus 5.5" in out and "ctx 12%·1M" in out and "…" not in out
+    assert len(out.split("\n")) == 2  # 7d + Fable share a row; model + ctx the next
