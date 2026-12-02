@@ -9,7 +9,7 @@ Persisted to `~/.claude/claude-statusbar.json`:
   "style": "aurora",
   "bar_glyph": "block",
   "density": "regular",
-  "narrow_layout": "drop",
+  "narrow_layout": "stack",
   "show_weekly": true,
   "show_language": true,
   "show_cost": false,
@@ -32,7 +32,7 @@ Persisted to `~/.claude/claude-statusbar.json`:
 | `style` | `aurora` / `classic` | Layout (see [Looks](styles-and-themes.md)) |
 | `theme` | `graphite` | Palette — the only one since 3.50.0; tune colors with `color_*` |
 | `density` | `compact` / `regular` / `cozy` | Segment padding (aurora) |
-| `narrow_layout` | `drop` (default) / `stack` | When the first line is too wide, `stack` moves quota bars and other segments onto more rows before dropping forecasts or projections. A row that still exceeds the pane width is shortened or clipped. |
+| `narrow_layout` | `stack` (default) / `drop` | When the first line is too wide (phone terminals, split panes), `stack` moves quota bars and other segments onto more rows before dropping forecasts or projections. A row that still exceeds the pane width is shortened or clipped. |
 | `bar_glyph` | `block` (default) / `thin` | Aurora bar cells: `■` blocks or the thin `━` line |
 | `looks_seen` | int, `0` | Written by `cs theme`. While it's below the current looks version the bar shows a one-line `✦ New looks available` hint, and an interactive `cs upgrade` opens the picker |
 | `show_cost` | bool, `false` | Append `$ X.XX` session cost (API-equivalent value for subscribers) |

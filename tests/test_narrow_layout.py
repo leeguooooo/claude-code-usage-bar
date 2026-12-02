@@ -54,11 +54,11 @@ def test_stack_at_40_fits_and_keeps_model_cost_cache(style):
 
 
 @pytest.mark.parametrize("style", list(RENDERERS))
-def test_drop_stays_the_default(style):
+def test_stack_is_the_default(style):
     kwargs = dict(theme=get_theme("graphite"), use_color=False, max_width=70,
                   **SAMPLE)
-    assert render(style, **kwargs) == render(style, narrow_layout="drop", **kwargs)
-    assert "→100%·1h40m" not in render(style, **kwargs)
+    assert render(style, **kwargs) == render(style, narrow_layout="stack", **kwargs)
+    assert "→100%·1h40m" in render(style, **kwargs)
 
 
 @pytest.mark.parametrize("style", list(RENDERERS))
@@ -92,9 +92,9 @@ def test_per_model_bars_join_the_stack_right_aligned(style):
 
 def test_narrow_layout_config_key(tmp_path: Path):
     p = tmp_path / "config.json"
-    assert config.StatusbarConfig().narrow_layout == "drop"
-    assert config.set_value("narrow_layout", "stack", p).narrow_layout == "stack"
-    assert config.load_config(p).narrow_layout == "stack"
+    assert config.StatusbarConfig().narrow_layout == "stack"
+    assert config.set_value("narrow_layout", "drop", p).narrow_layout == "drop"
+    assert config.load_config(p).narrow_layout == "drop"
     with pytest.raises(ValueError):
         config.set_value("narrow_layout", "wrap", p)
     assert "narrow_layout" in config.VALID_KEYS
@@ -238,7 +238,7 @@ def test_aurora_puts_per_model_limit_on_line_one_after_the_quotas():
     # Same reset as the 7d window right before it: not repeated.
     assert segs[2] == "Fable ■■■■■■■■ 59%"
     assert segs[3] == "Opus 5.5"
-    assert segs[4] == "ctx ■■■■■■ 63%"
+    assert segs[4] == "ctx 1M ■■■■■■ 63%"
 
 
 def test_aurora_per_model_limit_shows_its_own_reset_when_it_differs():
@@ -264,7 +264,7 @@ def test_aurora_merges_the_session_models_own_limit_into_the_model_segment():
                   model="Fable 5.2(70.0k/1.0M)", reset_7d="2d18h", ctx_pct=13,
                   projection_5h="", projection_7d="", per_model_projection=False)
     segs = out.split(" │ ")
-    assert segs[2:4] == ["Fable 5.2 ■■■■■■■■ 59%", "ctx ■■■■■■ 13%"]
+    assert segs[2:4] == ["Fable 5.2 ■■■■■■■■ 59%", "ctx 1M ■■■■■■ 13%"]
     assert out.count("Fable") == 1
 
 
@@ -275,3 +275,13 @@ def test_aurora_keeps_another_models_limit_separate():
                   model="Opus 5.5", reset_7d="2d18h", ctx_pct=13,
                   projection_5h="", projection_7d="", per_model_projection=False)
     assert " │ Fable ■■■■■■■■ 59% │ Fab ■■■■■■■■ 10% │ Opus 5.5 │ ctx " in out
+
+
+def test_phone_width_keeps_model_and_ctx():
+    # Phone terminals (~38 cols): the default must not clip model/ctx off.
+    out = render("aurora", theme=get_theme("graphite"), use_color=False,
+                 max_width=38, msgs_pct=None, weekly_pct=6, hide_5h=True,
+                 reset_5h="--", reset_7d="3d17h", model="Opus 5.5(118.0k/1.0M)",
+                 ctx_pct=12, warning_threshold=30.0, critical_threshold=70.0)
+    assert all(visible_width(line) <= 38 for line in out.split("\n"))
+    assert "Opus 5.5" in out and "ctx 1M" in out and "…" not in out

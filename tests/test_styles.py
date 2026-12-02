@@ -79,6 +79,7 @@ def test_max_width_is_noop_when_output_already_fits(style):
 def test_context_suffix_is_complete_or_omitted(style):
     out = render(
         style, theme=get_theme("graphite"), use_color=False, max_width=34,
+        narrow_layout="drop",
         cost_text="123.45", cache_age_text="COLD", **SAMPLE,
     )
     assert "45.0k/1.0M" not in out or "(45.0k/1.0M)" in out
@@ -92,7 +93,7 @@ def test_context_denominator_drops_before_the_whole_count():
                   **sample)
     width = visible_width(full.split("\n", 1)[0]) - 4  # loses "/1.0M", not more
     out = render("classic", theme=get_theme("graphite"), use_color=False,
-                 max_width=width, **sample)
+                 max_width=width, narrow_layout="drop", **sample)
     assert "(45.0k)" in out
     assert "45.0k/1.0M" not in out
 
@@ -216,7 +217,7 @@ def test_aurora_plain_layout():
                  reset_7d="2d18h", model="Opus 5.5(70.0k/1.0M)", ctx_pct=7,
                  cache_age_text="59m12s", use_color=False)
     assert out == ("5h ■■■■■■■■■■■■  4% ⏰4h16m │ 7d ■■■■■■■■■■■■ 74% ⏰2d18h"
-                   " │ Opus 5.5 │ ctx ■■■■■■ 7% │ ❄ 59m")
+                   " │ Opus 5.5 │ ctx 1M ■■■■■■ 7% │ ❄ 59m")
 
 
 def test_aurora_thin_bar_glyph():

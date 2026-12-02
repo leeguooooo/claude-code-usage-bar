@@ -196,6 +196,20 @@ _AURORA_TOKENS_RE = _re.compile(r"\s*\([^()\n]*\)$")
 _AURORA_SECS_RE = _re.compile(r"(\d+)m\d+s$")
 
 
+_AURORA_CTX_SIZE_RE = _re.compile(r"/\s*(\d+(?:\.\d+)?)([kMB])\)$")
+
+
+def _aurora_ctx_size(model) -> str:
+    """Window size from the `(118.0k/1.0M)` model suffix: `1M`, `200k`, or ""."""
+    m = _AURORA_CTX_SIZE_RE.search(str(model))
+    if not m:
+        return ""
+    num = m.group(1)
+    if "." in num:
+        num = num.rstrip("0").rstrip(".")
+    return num + m.group(2)
+
+
 def _aurora_cache_text(text: str) -> str:
     """Drop the seconds once they stop mattering: `1h00m00s` → `1h00m`,
     `59m12s` → `59m`. Under 10 minutes the seconds stay (`4m23s`)."""
@@ -337,7 +351,9 @@ def render_aurora(
 
     if no_quota:
         rgb = _severity_color(theme, ctx_pct, _CW, _CC)
-        parts.append(f"{MUTE}ctx{RESET} {bar(ctx_pct, 12)} {pct_text(ctx_pct, rgb)}")
+        size = _aurora_ctx_size(model)
+        size = f"{INK}{size}{RESET} " if size else ""
+        parts.append(f"{MUTE}ctx{RESET} {size}{bar(ctx_pct, 12)} {pct_text(ctx_pct, rgb)}")
     elif quota_stale and msgs_pct is None and weekly_pct is None:
         parts.append(f"{_fg(theme.s_warn)}⟳ 5h/7d stale·restart{RESET}")
     else:
@@ -364,7 +380,11 @@ def render_aurora(
         # ...unless a per-model limit segment already carries the name.
         if not model_in_scoped:
             parts.append(f"{accent}{name}{RESET}")
-        parts.append(f"{MUTE}ctx{RESET} {bar(ctx_pct, 6)} "
+        # The window size (`1M` vs `200k`) is the one thing the bar and %
+        # can't say — the model name alone doesn't tell 1M from 200k.
+        size = _aurora_ctx_size(model)
+        size = f"{INK}{size}{RESET} " if size else ""
+        parts.append(f"{MUTE}ctx{RESET} {size}{bar(ctx_pct, 6)} "
                      f"{_fg(rgb)}{int(round(ctx_pct))}%{RESET}")
     else:
         parts.append(f"{accent}{model}{RESET}")
@@ -1006,7 +1026,7 @@ def render(style: str, **kwargs) -> str:
     bottom line per running subagent. All extra lines are style-agnostic.
     """
     max_width = kwargs.pop("max_width", None)
-    narrow_layout = kwargs.pop("narrow_layout", "drop")
+    narrow_layout = kwargs.pop("narrow_layout", "stack")
     show_pb = kwargs.pop("show_project_branch", False)
     info = kwargs.pop("identity", None)
     dirty = kwargs.pop("identity_dirty", None)
@@ -1055,7 +1075,11 @@ def render(style: str, **kwargs) -> str:
         return line, parts
 
     def compose():
+        nonlocal stack
         line, parts = rendered_parts() if stack else (fn(**render_kwargs), [])
+        if stack and not parts:
+            # A renderer that doesn't report its segments can't be re-flowed.
+            stack = False
         scoped_parts = []
         aurora = fn is render_aurora
 

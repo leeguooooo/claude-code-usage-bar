@@ -26,7 +26,7 @@ LOOKS_VERSION = 1   # 3.50: aurora ■ / aurora ━ / classic
 DEFAULT_AUTO_COMPACT_WIDTH = 0  # deprecated no-op: the hairline style it switched to is gone
 DEFAULT_CACHE_TTL_SECONDS = 300  # 5min — Anthropic's base prompt cache TTL.
 DEFAULT_CWD_STYLE = "basename"  # basename | full — how show_cwd renders the dir
-DEFAULT_NARROW_LAYOUT = "drop"  # drop | stack — what line 1 does when wider than the pane
+DEFAULT_NARROW_LAYOUT = "stack"  # drop | stack — what line 1 does when wider than the pane
 DEFAULT_API_MODE = "auto"  # auto-detect relay/Bedrock/Vertex | on (force) | off (force official)
 # DEPRECATED: the cache countdown now auto-detects the real TTL (5m vs 1h)
 # from the transcript's message.usage.cache_creation buckets, which reflect
