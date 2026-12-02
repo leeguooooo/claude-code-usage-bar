@@ -33,7 +33,7 @@ concurrency:
 jobs:
   plan:
     name: Plan
-    runs-on: ubuntu-latest
+    runs-on: [self-hosted, build]
     outputs:
       release: ${{ steps.plan.outputs.release }}
       version: ${{ steps.plan.outputs.version }}
@@ -48,9 +48,7 @@ jobs:
         with:
           fetch-depth: 0   # tags, so an already-released version is detectable
 
-      - uses: actions/setup-python@v5
-        with:
-          python-version: "3.12"
+      - uses: ./.github/actions/setup-py
 
       - name: Decide
         id: plan
@@ -66,42 +64,27 @@ jobs:
     name: Tests
     needs: plan
     if: needs.plan.outputs.release == 'true'
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - os: ubuntu-latest
-            suite: tests/
-          - os: macos-15
-            suite: tests/test_review_regressions.py tests/test_release_recovery.py tests/test_setup_windows_exe.py
-          - os: windows-latest
-            suite: tests/test_review_regressions.py tests/test_release_recovery.py tests/test_setup_windows_exe.py
-    runs-on: ${{ matrix.os }}
+    runs-on: [self-hosted, build]
     steps:
       - uses: actions/checkout@v4
         with:
           ref: ${{ needs.plan.outputs.ref }}
-      - uses: actions/setup-python@v5
-        with:
-          python-version: "3.12"
-          cache: pip
+      - uses: ./.github/actions/setup-py
       - name: Install package and test dependencies
         run: |
-          pip install -e .
-          pip install pytest
           # the real uv: tests/test_uv_args.py checks our upgrade commands parse
-          pip install uv
+          uv pip install -e . pytest uv
       # main is protected by the same suite in ci.yml, but a release is the one
       # place where "it passed on the PR" is not good enough: the tag is public
       # and PyPI uploads are immutable.
       - name: Run tests
-        run: python -m pytest ${{ matrix.suite }} -q
+        run: python -m pytest tests/ -q
 
   github-release:
     name: Prepare tag
     needs: [plan, tests]
     if: needs.plan.outputs.release == 'true'
-    runs-on: ubuntu-latest
+    runs-on: [self-hosted, build]
     permissions:
       contents: write   # creates the tag and the release
     steps:
@@ -109,9 +92,7 @@ jobs:
         with:
           ref: ${{ needs.plan.outputs.ref }}
 
-      - uses: actions/setup-python@v5
-        with:
-          python-version: "3.12"
+      - uses: ./.github/actions/setup-py
 
       - name: Render release notes
         run: python scripts/release_meta.py notes "${{ needs.plan.outputs.version }}" > release-notes.md
@@ -151,43 +132,36 @@ jobs:
     name: PyPI
     needs: [plan, github-release]
     if: needs.plan.outputs.pypi == 'true'
-    runs-on: ubuntu-latest
+    runs-on: [self-hosted, build]
     # No `environment:` — a trusted publisher configured WITHOUT an environment
     # name must not find one here, or PyPI rejects the upload. Add it on both
     # sides together if you want required reviewers on releases.
     permissions:
       contents: read
       id-token: write   # trusted publishing (OIDC) — no token in secrets
-    env:
-      HAS_TOKEN: ${{ secrets.PYPI_API_TOKEN != '' }}
     steps:
       - uses: actions/checkout@v4
         with:
           ref: ${{ needs.plan.outputs.tag }}
 
-      - uses: actions/setup-python@v5
+      # pypa/gh-action-pypi-publish is a Linux container action and cannot run
+      # on the macOS build runner; uv speaks the same trusted-publishing OIDC.
+      - uses: astral-sh/setup-uv@v6
         with:
-          python-version: "3.12"
+          enable-cache: false
 
       - name: Build sdist + wheel
+        run: uv build --out-dir dist
+
+      - name: Publish
+        env:
+          PYPI_API_TOKEN: ${{ secrets.PYPI_API_TOKEN }}
         run: |
-          python -m pip install --upgrade pip build
-          python -m build
-
-      # Trusted publishing is the destination; the token path keeps the
-      # workflow working until the PyPI publisher is configured.
-      - name: Publish (trusted publishing)
-        if: env.HAS_TOKEN != 'true'
-        uses: pypa/gh-action-pypi-publish@release/v1
-        with:
-          skip-existing: true
-
-      - name: Publish (API token)
-        if: env.HAS_TOKEN == 'true'
-        uses: pypa/gh-action-pypi-publish@release/v1
-        with:
-          password: ${{ secrets.PYPI_API_TOKEN }}
-          skip-existing: true
+          if [ -n "$PYPI_API_TOKEN" ]; then
+            uv publish --token "$PYPI_API_TOKEN" --check-url https://pypi.org/simple/ dist/*
+          else
+            uv publish --trusted-publishing always --check-url https://pypi.org/simple/ dist/*
+          fi
 
   finalize:
     name: Verify and publish
@@ -197,7 +171,7 @@ jobs:
       needs.github-release.result == 'success' &&
       (needs.binaries.result == 'success' || needs.binaries.result == 'skipped') &&
       (needs.pypi.result == 'success' || needs.pypi.result == 'skipped')
-    runs-on: ubuntu-latest
+    runs-on: [self-hosted, build]
     permissions:
       contents: write
       actions: read
@@ -205,9 +179,7 @@ jobs:
       # Verification tooling comes from the workflow revision; artifacts come
       # from the immutable release tag, even when repairing an older version.
       - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
-        with:
-          python-version: "3.12"
+      - uses: ./.github/actions/setup-py
       - uses: actions/download-artifact@v4
         if: needs.plan.outputs.binaries == 'true'
         with:

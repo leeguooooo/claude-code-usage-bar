@@ -37,7 +37,7 @@ def release(draft=False, names=None):
     (None, False, (True, True, True, True)),
     (release(), True, (False, False, False, False)),
     (release(draft=True), True, (True, False, False, True)),
-    (release(names=release_plan.ASSETS[:2]), True, (True, True, False, False)),
+    (release(names=release_plan.ASSETS[:1]), True, (True, True, False, False)),
     (release(), False, (True, False, True, False)),
     (release(draft=True, names=[]), True, (True, True, False, True)),
 ])

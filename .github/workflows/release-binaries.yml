@@ -50,21 +50,20 @@ jobs:
     if: >-
       inputs.tag != '' ||
       !contains(github.event.release.assets.*.name, 'cs-darwin-arm64.tar.gz') ||
-      !contains(github.event.release.assets.*.name, 'cs-darwin-arm64.tar.gz.sha256') ||
-      !contains(github.event.release.assets.*.name, 'cs-linux-x86_64.tar.gz') ||
-      !contains(github.event.release.assets.*.name, 'cs-linux-x86_64.tar.gz.sha256')
+      !contains(github.event.release.assets.*.name, 'cs-darwin-arm64.tar.gz.sha256')
     name: ${{ matrix.asset }}
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
       matrix:
         include:
-          - os: macos-15        # Apple Silicon
+          # The self-hosted `build` Mac (Apple Silicon). No Linux bundle while
+          # GitHub-hosted runners are unused: Linux installs fall back to pip
+          # in install.sh. Re-add {os: ubuntu-22.04, asset:
+          # cs-linux-x86_64.tar.gz} with a real x86 Linux runner.
+          - os: [self-hosted, build]
             asset: cs-darwin-arm64.tar.gz
             extra_assets: cs-darwin-arm64.dmg*
-          - os: ubuntu-22.04    # glibc 2.35 — broad compat
-            asset: cs-linux-x86_64.tar.gz
-            extra_assets: ""
         # Intel macOS (macos-13) is intentionally omitted: GitHub-hosted Intel
         # runners can queue for hours or never get assigned on this account.
         # Intel-Mac users fall through install.sh to the pip installer, which
@@ -75,6 +74,17 @@ jobs:
       - uses: actions/checkout@v4
         with:
           ref: ${{ github.event.release.tag_name || inputs.tag }}
+
+      - uses: astral-sh/setup-uv@v6
+        with:
+          enable-cache: false
+
+      # A throwaway venv: never install into the build Mac's own Python.
+      - name: Python venv
+        run: |
+          uv venv --seed --python 3.12 "$RUNNER_TEMP/venv"
+          echo "$RUNNER_TEMP/venv/bin" >> "$GITHUB_PATH"
+          echo "VIRTUAL_ENV=$RUNNER_TEMP/venv" >> "$GITHUB_ENV"
 
       - name: Check existing platform assets
         id: assets
@@ -103,19 +113,12 @@ jobs:
               output.write('complete=' + str(complete).lower() + '\n')
           PYCODE
 
-      - uses: actions/setup-python@v5
-        if: steps.assets.outputs.complete != 'true'
-        with:
-          python-version: "3.12"
-
       - name: Install package + PyInstaller
         if: steps.assets.outputs.complete != 'true'
         # The [hud] extra pulls in PyObjC — its `sys_platform == 'darwin'`
         # markers mean it installs on the macOS runner (so the spec can bundle
         # the desktop HUD) and is skipped on Linux automatically.
-        run: |
-          python -m pip install --upgrade pip
-          pip install '.[hud]' pyinstaller certifi
+        run: uv pip install '.[hud]' pyinstaller certifi
 
       - name: Build binary
         if: steps.assets.outputs.complete != 'true'
@@ -206,9 +209,20 @@ jobs:
       actions: read
     needs: build
     if: inputs.stage_only != true
-    runs-on: ubuntu-latest
+    runs-on: [self-hosted, build]
     steps:
       - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+        with:
+          enable-cache: false
+
+      # A throwaway venv: never install into the build Mac's own Python.
+      - name: Python venv
+        run: |
+          uv venv --seed --python 3.12 "$RUNNER_TEMP/venv"
+          echo "$RUNNER_TEMP/venv/bin" >> "$GITHUB_PATH"
+          echo "VIRTUAL_ENV=$RUNNER_TEMP/venv" >> "$GITHUB_ENV"
+
       - uses: actions/download-artifact@v4
         with:
           pattern: cs-*.tar.gz

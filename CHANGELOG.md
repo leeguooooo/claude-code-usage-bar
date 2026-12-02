@@ -13,6 +13,7 @@ For a quick overview of the latest release, see the
 
 ### Changed
 - 窄终端（手机终端、分屏）默认改为折行（`narrow_layout` 默认 `stack`），不再把模型和 ctx 截掉。折行时尽量少占行：额度条改短一半、能并排就并排，模型/ctx 可以接在最后一行额度条后面。38 列手机上通常两行就够。要单行可 `cs config set narrow_layout drop`。
+- CI 和发版改到自托管的 build 机器上跑。这一版不出 Linux x86_64 二进制，Linux 用 `install.sh` 安装会自动改走 pip。
 - aurora 的 ctx 段去掉进度条，改成文字并带上下文窗口大小：`ctx 12%·1M` / `ctx 12%·200k`，不再和额度条混在一起，也能一眼看出是 1M 还是 200k。
 
 ---

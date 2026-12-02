@@ -9,8 +9,10 @@ import urllib.request
 
 import release_meta
 
+# Built on the self-hosted build Mac. No Linux bundle until a real x86 Linux
+# runner exists; install.sh falls back to pip when the asset is missing.
 ASSETS = tuple(name + suffix for name in
-               ('cs-darwin-arm64.tar.gz', 'cs-linux-x86_64.tar.gz')
+               ('cs-darwin-arm64.tar.gz',)
                for suffix in ('', '.sha256'))
 
 

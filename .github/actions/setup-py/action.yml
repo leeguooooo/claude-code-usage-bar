@@ -1,0 +1,22 @@
+name: Python venv (uv)
+description: >-
+  Isolated Python for the self-hosted build runner. Lives in RUNNER_TEMP and
+  never touches the machine's own Python or a shared tool cache.
+inputs:
+  python-version:
+    description: Python version for the venv
+    required: false
+    default: "3.12"
+runs:
+  using: composite
+  steps:
+    - uses: astral-sh/setup-uv@v6
+      with:
+        enable-cache: false
+    - shell: bash
+      env:
+        PY: ${{ inputs.python-version }}
+      run: |
+        uv venv --seed --python "$PY" "$RUNNER_TEMP/venv"
+        echo "$RUNNER_TEMP/venv/bin" >> "$GITHUB_PATH"
+        echo "VIRTUAL_ENV=$RUNNER_TEMP/venv" >> "$GITHUB_ENV"
