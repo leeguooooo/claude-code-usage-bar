@@ -1,248 +1,97 @@
 name: Release
 
-# The version bump IS the release. Land a commit on main that changes the
-# version in pyproject.toml (the way every `fix(...)，并发布 3.4x.y` commit
-# already does) and this cuts the tag, publishes the GitHub Release with the
-# CHANGELOG section as its notes, attaches the platform binaries and uploads
-# the wheel to PyPI.
-#
-# Existing tags are immutable; retry only missing artifacts from that tag.
-# Binary artifacts stay private in CI until every checksum is verified.
-
+# One-time owner-dispatched recovery for this tag. The default branch retains
+# the normal release workflow and its cross-platform validation.
 on:
-  # Every push to main, not just ones touching pyproject.toml: the plan job is
-  # a checkout and one script, and running it always means a release that died
-  # half-way (tag cut, upload failed) retries on the next push instead of
-  # needing someone to notice. Artifact completeness decides, not the paths.
-  push:
-    branches: [main]
   workflow_dispatch:
-    inputs:
-      version:
-        description: "Version to release (defaults to pyproject.toml, e.g. 3.43.2)"
-        required: false
-        default: ""
 
-permissions:
-  contents: read
+permissions: {}
 
 concurrency:
   group: release
   cancel-in-progress: false
 
 jobs:
-  plan:
-    name: Plan
-    runs-on: ubuntu-latest
-    outputs:
-      release: ${{ steps.plan.outputs.release }}
-      version: ${{ steps.plan.outputs.version }}
-      tag: ${{ steps.plan.outputs.tag }}
-      title: ${{ steps.plan.outputs.title }}
-      ref: ${{ steps.plan.outputs.ref }}
-      binaries: ${{ steps.plan.outputs.binaries }}
-      pypi: ${{ steps.plan.outputs.pypi }}
-      draft: ${{ steps.plan.outputs.draft }}
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          fetch-depth: 0   # tags, so an already-released version is detectable
-
-      - uses: actions/setup-python@v5
-        with:
-          python-version: "3.12"
-
-      - name: Decide
-        id: plan
-        env:
-          REQUESTED: ${{ inputs.version }}
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          set -euo pipefail
-          version="${REQUESTED:-$(python scripts/release_meta.py version)}"
-          python scripts/release_plan.py "${version}"
-
-  tests:
-    name: Tests
-    needs: plan
-    if: needs.plan.outputs.release == 'true'
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - os: ubuntu-latest
-            suite: tests/
-          - os: macos-15
-            suite: tests/test_review_regressions.py tests/test_release_recovery.py tests/test_setup_windows_exe.py
-          - os: windows-latest
-            suite: tests/test_review_regressions.py tests/test_release_recovery.py tests/test_setup_windows_exe.py
-    runs-on: ${{ matrix.os }}
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          ref: ${{ needs.plan.outputs.ref }}
-      - uses: actions/setup-python@v5
-        with:
-          python-version: "3.12"
-          cache: pip
-      - name: Install package and test dependencies
-        run: |
-          pip install -e .
-          pip install pytest
-          # the real uv: tests/test_uv_args.py checks our upgrade commands parse
-          pip install uv
-      # main is protected by the same suite in ci.yml, but a release is the one
-      # place where "it passed on the PR" is not good enough: the tag is public
-      # and PyPI uploads are immutable.
-      - name: Run tests
-        run: python -m pytest ${{ matrix.suite }} -q
-
-  github-release:
-    name: Prepare tag
-    needs: [plan, tests]
-    if: needs.plan.outputs.release == 'true'
-    runs-on: ubuntu-latest
-    permissions:
-      contents: write   # creates the tag and the release
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          ref: ${{ needs.plan.outputs.ref }}
-
-      - uses: actions/setup-python@v5
-        with:
-          python-version: "3.12"
-
-      - name: Render release notes
-        run: python scripts/release_meta.py notes "${{ needs.plan.outputs.version }}" > release-notes.md
-
-      - name: Ensure immutable tag exists before building bundles
-        env:
-          TAG: ${{ needs.plan.outputs.tag }}
-        run: |
-          set -euo pipefail
-          # Binary and PyPI jobs check out this immutable source tag.
-          git ls-remote --tags origin "refs/tags/$TAG" > existing-tag.txt
-          if [ ! -s existing-tag.txt ]; then
-            git tag "$TAG" HEAD
-            git push origin "refs/tags/$TAG"
-          else
-            git fetch origin "refs/tags/$TAG:refs/tags/$TAG"
-            test "$(git rev-parse "$TAG^{commit}")" = "$(git rev-parse HEAD)"
-          fi
-
-
-  binaries:
-    name: Binaries
-    needs: [plan, github-release]
-    if: needs.plan.outputs.binaries == 'true'
-    # Called, not triggered: a release created with GITHUB_TOKEN does not fire
-    # `release: published`, so waiting for that event would hang forever.
-    uses: ./.github/workflows/release-binaries.yml
-    permissions:
-      contents: write
-      actions: read
-    secrets: inherit
-    with:
-      tag: ${{ needs.plan.outputs.tag }}
-      stage_only: true
-
-  pypi:
-    name: PyPI
-    needs: [plan, github-release]
-    if: needs.plan.outputs.pypi == 'true'
-    runs-on: ubuntu-latest
-    # No `environment:` — a trusted publisher configured WITHOUT an environment
-    # name must not find one here, or PyPI rejects the upload. Add it on both
-    # sides together if you want required reviewers on releases.
+  publish:
+    name: Publish verified v3.53.4 distributions to PyPI
+    if: >-
+      github.repository == 'leeguooooo/claude-code-usage-bar' &&
+      github.actor == 'leeguooooo' &&
+      github.ref == 'refs/heads/release/verified-3.53.4'
+    runs-on: [self-hosted, usagebar-pypi-362b66dc10ab95585945f05e]
+    timeout-minutes: 20
     permissions:
       contents: read
-      id-token: write   # trusted publishing (OIDC) — no token in secrets
-    env:
-      HAS_TOKEN: ${{ secrets.PYPI_API_TOKEN != '' }}
+      id-token: write
     steps:
-      - uses: actions/checkout@v4
+      - name: Check out the source tagged v3.53.4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
-          ref: ${{ needs.plan.outputs.tag }}
+          ref: refs/tags/v3.53.4
+          persist-credentials: false
 
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065
         with:
-          python-version: "3.12"
+          python-version: '3.12'
 
-      - name: Build sdist + wheel
-        run: |
-          python -m pip install --upgrade pip build
-          python -m build
-
-      # Trusted publishing is the destination; the token path keeps the
-      # workflow working until the PyPI publisher is configured.
-      - name: Publish (trusted publishing)
-        if: env.HAS_TOKEN != 'true'
-        uses: pypa/gh-action-pypi-publish@release/v1
-        with:
-          skip-existing: true
-
-      - name: Publish (API token)
-        if: env.HAS_TOKEN == 'true'
-        uses: pypa/gh-action-pypi-publish@release/v1
-        with:
-          password: ${{ secrets.PYPI_API_TOKEN }}
-          skip-existing: true
-
-  finalize:
-    name: Verify and publish
-    needs: [plan, github-release, binaries, pypi]
-    if: >-
-      always() && needs.plan.outputs.release == 'true' &&
-      needs.github-release.result == 'success' &&
-      (needs.binaries.result == 'success' || needs.binaries.result == 'skipped') &&
-      (needs.pypi.result == 'success' || needs.pypi.result == 'skipped')
-    runs-on: ubuntu-latest
-    permissions:
-      contents: write
-      actions: read
-    steps:
-      # Verification tooling comes from the workflow revision; artifacts come
-      # from the immutable release tag, even when repairing an older version.
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
-        with:
-          python-version: "3.12"
-      - uses: actions/download-artifact@v4
-        if: needs.plan.outputs.binaries == 'true'
-        with:
-          pattern: cs-*.tar.gz
-          path: new-assets
-          merge-multiple: true
-      - name: Verify checksums and render notes
+      - name: Retrieve the two reviewed distributions
         env:
           GH_TOKEN: ${{ github.token }}
-          TAG: ${{ needs.plan.outputs.tag }}
         run: |
-          mkdir -p release-assets
-          if [ "${{ needs.plan.outputs.binaries }}" = "true" ]; then
-            cp new-assets/* release-assets/
-          fi
-          if [ "${{ needs.plan.outputs.draft }}" != "true" ]; then
-            mkdir -p existing-assets
-            gh release download "$TAG" --dir existing-assets --pattern 'cs-*'
-            cp -n existing-assets/* release-assets/
-          fi
-          python scripts/verify_release_assets.py --directory release-assets --version "${{ needs.plan.outputs.version }}"
-          python scripts/release_meta.py notes "${{ needs.plan.outputs.version }}" > release-notes.md
-      - uses: softprops/action-gh-release@v2
-        if: needs.plan.outputs.binaries == 'true'
-        with:
-          tag_name: ${{ needs.plan.outputs.tag }}
-          # The immutable tag already identifies the tested source. Current
-          # HEAD avoids a workflow-write permission check against an old tag.
-          target_commitish: ${{ github.sha }}
-          name: ${{ needs.plan.outputs.title }}
-          body_path: release-notes.md
-          draft: false
-          prerelease: false
-          files: |
-            new-assets/cs-*.tar.gz
-            new-assets/cs-*.tar.gz.sha256
-            new-assets/cs-*.dmg
-            new-assets/cs-*.dmg.sha256
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "2017f162cf2d661b308b7920c6e07d3be7780e12"
+          mkdir -p dist
+          api="$GITHUB_API_URL/repos/$GITHUB_REPOSITORY/releases/assets"
+          fetch_asset() {
+            curl --fail --silent --show-error --location --retry 3 \
+              -H "Authorization: Bearer $GH_TOKEN" \
+              -H "Accept: application/octet-stream" \
+              "$api/$1" -o "dist/$2"
+          }
+          fetch_asset 820422147 claude_statusbar-3.53.4-py3-none-any.whl
+          fetch_asset 820422148 claude_statusbar-3.53.4.tar.gz
+          (cd dist && sha256sum --check <<'HASHES'
+          d5162930e5db9b323109bf40051d488d0f73fd17e17a69223054d62868ab2d8c  claude_statusbar-3.53.4-py3-none-any.whl
+          986e576f249a0d1453cf0b03ad44d2ad0d5a4729390e1ad84a03080f2ceea603  claude_statusbar-3.53.4.tar.gz
+          HASHES
+          )
+
+      - name: Compare the Python package sources with the immutable tag
+        run: |
+          python - <<'PY'
+          from pathlib import Path
+          import tarfile
+          import zipfile
+
+          root = Path("src")
+          package = "claude_statusbar/"
+          sources = {f.relative_to(root).as_posix(): f.read_bytes()
+                     for f in (root / package).rglob("*.py")}
+          with zipfile.ZipFile(next(Path("dist").glob("*.whl"))) as wheel:
+              contents = {name: wheel.read(name) for name in wheel.namelist()
+                          if name.startswith(package) and name.endswith(".py")}
+          assert sources and contents == sources, "wheel Python sources differ from the tag"
+          with tarfile.open(next(Path("dist").glob("*.tar.gz"))) as sdist:
+              prefix = "claude_statusbar-3.53.4/src/"
+              contents = {m.name[len(prefix):]: sdist.extractfile(m).read()
+                          for m in sdist.getmembers()
+                          if m.isfile() and m.name.startswith(prefix + package)
+                          and m.name.endswith(".py")}
+          assert contents == sources, "sdist Python sources differ from the tag"
+          print(f"Verified {len(sources)} packaged Python sources in each distribution")
+          PY
+
+      - name: Sign and upload with this workflow's GitHub OIDC identity
+        env:
+          TWINE_NON_INTERACTIVE: '1'
+          PYTHON_KEYRING_BACKEND: keyring.backends.null.Keyring
+        run: |
+          set -euo pipefail
+          unset TWINE_PASSWORD TWINE_USERNAME TWINE_REPOSITORY TWINE_REPOSITORY_URL
+          python -m venv "$RUNNER_TEMP/pypi-tools"
+          python="$RUNNER_TEMP/pypi-tools/bin/python"
+          "$python" -m pip install --disable-pip-version-check pypi-attestations==0.0.32 twine==7.0.0
+          "$python" -m twine check --strict dist/*.whl dist/*.tar.gz
+          "$python" -m pypi_attestations sign dist/*.whl dist/*.tar.gz
+          for file in dist/*.whl dist/*.tar.gz; do test -s "$file.publish.attestation"; done
+          "$python" -m twine upload --non-interactive --config-file /dev/null --attestations dist/*
