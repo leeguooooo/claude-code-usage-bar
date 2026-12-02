@@ -180,12 +180,14 @@ jobs:
       # from the immutable release tag, even when repairing an older version.
       - uses: actions/checkout@v4
       - uses: ./.github/actions/setup-py
-      - uses: actions/download-artifact@v4
+      # Staged on the build Mac's disk by release-binaries.yml (no artifacts).
+      - name: Collect staged bundles
         if: needs.plan.outputs.binaries == 'true'
-        with:
-          pattern: cs-*.tar.gz
-          path: new-assets
-          merge-multiple: true
+        env:
+          TAG: ${{ needs.plan.outputs.tag }}
+        run: |
+          mkdir -p new-assets
+          cp "$HOME/cs-release-stage/$TAG"/* new-assets/
       - name: Verify checksums and render notes
         env:
           GH_TOKEN: ${{ github.token }}

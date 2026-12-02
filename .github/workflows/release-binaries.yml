@@ -186,17 +186,18 @@ jobs:
           fi
           ls -lh "${{ matrix.asset }}"*
 
+      # Every job runs on the one self-hosted build Mac, so bundles are staged
+      # on its disk instead of as GitHub artifacts (artifact storage is metered
+      # and was the next thing to block releases).
       - name: Stage validated platform bundle
         if: steps.assets.outputs.complete != 'true'
-        uses: actions/upload-artifact@v4
-        with:
-          name: ${{ matrix.asset }}
-          path: |
-            ${{ matrix.asset }}
-            ${{ matrix.asset }}.sha256
-            ${{ matrix.extra_assets }}
-          if-no-files-found: error
-          retention-days: 7
+        env:
+          TAG: ${{ github.event.release.tag_name || inputs.tag }}
+        run: |
+          stage="$HOME/cs-release-stage/$TAG"
+          rm -rf "$stage" && mkdir -p "$stage"
+          cp ${{ matrix.asset }} ${{ matrix.asset }}.sha256 ${{ matrix.extra_assets }} "$stage"/
+          ls -l "$stage"
 
       - name: Remove temporary signing credentials
         if: always() && runner.os == 'macOS' && steps.assets.outputs.complete != 'true'
@@ -223,11 +224,12 @@ jobs:
           echo "$RUNNER_TEMP/venv/bin" >> "$GITHUB_PATH"
           echo "VIRTUAL_ENV=$RUNNER_TEMP/venv" >> "$GITHUB_ENV"
 
-      - uses: actions/download-artifact@v4
-        with:
-          pattern: cs-*.tar.gz
-          path: new-assets
-          merge-multiple: true
+      - name: Collect staged bundles
+        env:
+          TAG: ${{ github.event.release.tag_name || inputs.tag }}
+        run: |
+          mkdir -p new-assets
+          if [ -d "$HOME/cs-release-stage/$TAG" ]; then cp "$HOME/cs-release-stage/$TAG"/* new-assets/; fi
       - name: Verify all platform bundles
         env:
           GH_TOKEN: ${{ github.token }}
