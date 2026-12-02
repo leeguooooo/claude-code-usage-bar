@@ -34,22 +34,14 @@ jobs:
         with:
           python-version: '3.12'
 
-      - name: Retrieve the two reviewed distributions
-        env:
-          GH_TOKEN: ${{ github.token }}
+      - name: Verify the two pre-staged distributions
         run: |
           set -euo pipefail
           test "$(git rev-parse HEAD)" = "2017f162cf2d661b308b7920c6e07d3be7780e12"
           mkdir -p dist
-          api="$GITHUB_API_URL/repos/$GITHUB_REPOSITORY/releases/assets"
-          fetch_asset() {
-            curl --fail --silent --show-error --location --retry 3 \
-              -H "Authorization: Bearer $GH_TOKEN" \
-              -H "Accept: application/octet-stream" \
-              "$api/$1" -o "dist/$2"
-          }
-          fetch_asset 820422147 claude_statusbar-3.53.4-py3-none-any.whl
-          fetch_asset 820422148 claude_statusbar-3.53.4.tar.gz
+          staged=/tmp/usagebar-pypi-3.53.4
+          install -m 0444 "$staged/claude_statusbar-3.53.4-py3-none-any.whl" dist/
+          install -m 0444 "$staged/claude_statusbar-3.53.4.tar.gz" dist/
           (cd dist && sha256sum --check <<'HASHES'
           d5162930e5db9b323109bf40051d488d0f73fd17e17a69223054d62868ab2d8c  claude_statusbar-3.53.4-py3-none-any.whl
           986e576f249a0d1453cf0b03ad44d2ad0d5a4729390e1ad84a03080f2ceea603  claude_statusbar-3.53.4.tar.gz
