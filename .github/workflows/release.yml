@@ -1,3 +1,4 @@
+# Forks (repository owner other than leeguooooo) always run on GitHub-hosted runners: the build Mac is not theirs.
 name: Release
 
 # The version bump IS the release. Land a commit on main that changes the
@@ -33,7 +34,7 @@ concurrency:
 jobs:
   plan:
     name: Plan
-    runs-on: [self-hosted, build]
+    runs-on: ${{ github.repository_owner == 'leeguooooo' && fromJSON('["self-hosted","build"]') || 'macos-latest' }}
     outputs:
       release: ${{ steps.plan.outputs.release }}
       version: ${{ steps.plan.outputs.version }}
@@ -64,7 +65,7 @@ jobs:
     name: Tests
     needs: plan
     if: needs.plan.outputs.release == 'true'
-    runs-on: [self-hosted, build]
+    runs-on: ${{ github.repository_owner == 'leeguooooo' && fromJSON('["self-hosted","build"]') || 'macos-latest' }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -84,7 +85,7 @@ jobs:
     name: Prepare tag
     needs: [plan, tests]
     if: needs.plan.outputs.release == 'true'
-    runs-on: [self-hosted, build]
+    runs-on: ${{ github.repository_owner == 'leeguooooo' && fromJSON('["self-hosted","build"]') || 'macos-latest' }}
     permissions:
       contents: write   # creates the tag and the release
     steps:
@@ -132,7 +133,7 @@ jobs:
     name: PyPI
     needs: [plan, github-release]
     if: needs.plan.outputs.pypi == 'true'
-    runs-on: [self-hosted, build]
+    runs-on: ${{ github.repository_owner == 'leeguooooo' && fromJSON('["self-hosted","build"]') || 'macos-latest' }}
     # No `environment:` — a trusted publisher configured WITHOUT an environment
     # name must not find one here, or PyPI rejects the upload. Add it on both
     # sides together if you want required reviewers on releases.
@@ -171,7 +172,7 @@ jobs:
       needs.github-release.result == 'success' &&
       (needs.binaries.result == 'success' || needs.binaries.result == 'skipped') &&
       (needs.pypi.result == 'success' || needs.pypi.result == 'skipped')
-    runs-on: [self-hosted, build]
+    runs-on: ${{ github.repository_owner == 'leeguooooo' && fromJSON('["self-hosted","build"]') || 'macos-latest' }}
     permissions:
       contents: write
       actions: read

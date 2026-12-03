@@ -1,3 +1,4 @@
+# Forks (repository owner other than leeguooooo) always run on GitHub-hosted runners: the build Mac is not theirs.
 name: Release binaries
 
 # Builds the standalone onedir `cs` bundle for each platform and attaches it to
@@ -61,7 +62,7 @@ jobs:
           # GitHub-hosted runners are unused: Linux installs fall back to pip
           # in install.sh. Re-add {os: ubuntu-22.04, asset:
           # cs-linux-x86_64.tar.gz} with a real x86 Linux runner.
-          - os: [self-hosted, build]
+          - os: ${{ github.repository_owner == 'leeguooooo' && fromJSON('["self-hosted","build"]') || 'macos-14' }}
             asset: cs-darwin-arm64.tar.gz
             extra_assets: cs-darwin-arm64.dmg*
         # Intel macOS (macos-13) is intentionally omitted: GitHub-hosted Intel
@@ -210,7 +211,7 @@ jobs:
       actions: read
     needs: build
     if: inputs.stage_only != true
-    runs-on: [self-hosted, build]
+    runs-on: ${{ github.repository_owner == 'leeguooooo' && fromJSON('["self-hosted","build"]') || 'macos-latest' }}
     steps:
       - uses: actions/checkout@v4
       - uses: astral-sh/setup-uv@v6
