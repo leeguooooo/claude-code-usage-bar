@@ -411,3 +411,27 @@ def test_mode_line_missing_key_follows_new_default(tmp_path):
     p = tmp_path / "config.json"
     p.write_text('{}')
     assert cfg_mod.load_config(p).show_mode is False
+
+
+def test_load_tolerates_non_numeric_int_fields(tmp_path: Path):
+    p = tmp_path / "cfg.json"
+    p.write_text(json.dumps({
+        "style": "classic",
+        "looks_seen": "abc",
+        "cache_ttl_seconds": "x",
+    }), encoding="utf-8")
+    cfg = cfg_mod.load_config(p)
+    # bad fields fall back, good fields survive
+    assert cfg.style == "classic"
+    assert cfg.looks_seen == 0
+    assert cfg.cache_ttl_seconds == cfg_mod.DEFAULT_CACHE_TTL_SECONDS
+
+
+def test_set_value_repairs_non_numeric_int_field(tmp_path: Path):
+    # `cs config set` must be able to repair the file, not crash on it.
+    p = tmp_path / "cfg.json"
+    p.write_text(json.dumps({"looks_seen": "abc"}), encoding="utf-8")
+    cfg = cfg_mod.set_value("style", "classic", p)
+    assert cfg.style == "classic"
+    loaded = cfg_mod.load_config(p)
+    assert loaded.style == "classic"
