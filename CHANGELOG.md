@@ -9,6 +9,11 @@ For a quick overview of the latest release, see the
 
 ---
 
+## v3.54.1 — 2026-12-12
+
+### Fixed
+- 配置文件中的整数项写错时回退到默认值，状态栏仍能显示，也能用 `cs config set` 修复配置。感谢 @rahul05ranjan（#87）。
+
 ## v3.54.0 — 2026-12-02
 
 ### Changed

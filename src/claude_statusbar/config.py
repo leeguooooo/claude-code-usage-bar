@@ -143,6 +143,17 @@ def _to_bool(v):
     return s in ("1", "true", "yes", "on", "y", "t")
 
 
+def _to_int(v, default=0):
+    """Best-effort int coercion for config fields — a hand-edited or
+    externally written config with a non-numeric value must fall back to the
+    default instead of raising and killing every render (and `cs config set`,
+    which would otherwise be unable to repair the file)."""
+    try:
+        return int(v)
+    except (TypeError, ValueError, OverflowError):
+        return default
+
+
 def load_config(path: Optional[Path] = None) -> StatusbarConfig:
     path = CONFIG_PATH if path is None else path
     if not path.exists():
@@ -161,8 +172,8 @@ def load_config(path: Optional[Path] = None) -> StatusbarConfig:
         theme=str(raw.get("theme", DEFAULT_THEME)),
         density=str(raw.get("density", DEFAULT_DENSITY)),
         bar_glyph=str(raw.get("bar_glyph", DEFAULT_BAR_GLYPH)),
-        looks_seen=int(raw.get("looks_seen", 0) or 0),
-        auto_compact_width=int(raw.get("auto_compact_width", DEFAULT_AUTO_COMPACT_WIDTH) or 0),
+        looks_seen=_to_int(raw.get("looks_seen", 0) or 0),
+        auto_compact_width=_to_int(raw.get("auto_compact_width", DEFAULT_AUTO_COMPACT_WIDTH) or 0, DEFAULT_AUTO_COMPACT_WIDTH),
         show_weekly=_to_bool(raw.get("show_weekly", True)),
         show_per_model=_to_bool(raw.get("show_per_model", True)),
         show_language=_to_bool(raw.get("show_language", True)),
@@ -190,7 +201,7 @@ def load_config(path: Optional[Path] = None) -> StatusbarConfig:
         bar_shimmer=_to_bool(raw.get("bar_shimmer", False)),
         show_forecast=_to_bool(raw.get("show_forecast", True)),
         show_projection=_to_bool(raw.get("show_projection", True)),
-        cache_ttl_seconds=int(raw.get("cache_ttl_seconds", DEFAULT_CACHE_TTL_SECONDS) or DEFAULT_CACHE_TTL_SECONDS),
+        cache_ttl_seconds=_to_int(raw.get("cache_ttl_seconds", DEFAULT_CACHE_TTL_SECONDS) or DEFAULT_CACHE_TTL_SECONDS, DEFAULT_CACHE_TTL_SECONDS),
         api_mode=str(raw.get("api_mode", DEFAULT_API_MODE)),
         warning_threshold=raw.get("warning_threshold"),
         critical_threshold=raw.get("critical_threshold"),
