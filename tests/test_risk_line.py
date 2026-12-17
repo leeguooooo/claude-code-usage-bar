@@ -19,6 +19,8 @@ def test_region_finding_one_line_both_languages():
     f = ip_risk.finding(CN_V6)
     assert plain(f, "en") == "✗ IPv6 CN │ unsupported region │ route unverified · cs doctor"
     assert plain(f, "zh") == "✗ IPv6 CN │ 不支持的地区 │ 实际路线未验证 · cs doctor"
+    assert plain(f, "vi") == ("✗ IPv6 CN │ khu vực không được hỗ trợ │ chưa xác minh tuyến"
+                              " · cs doctor")
     assert f.legacy == ip_risk.line_text(CN_V6)
 
 
@@ -33,6 +35,8 @@ def test_score_finding_and_last_known_note():
                                " │ current status unknown · cs doctor")
     assert f2.legacy == ip_risk.cached_status(failed, now=200)[0]
     assert "网络有风险（上次结果；刷新失败）" in plain(f2, "zh")
+    # Only Chinese takes full-width brackets.
+    assert "mạng có rủi ro (kết quả gần nhất; làm mới thất bại)" in plain(f2, "vi")
 
 
 def test_unknown_and_endpoint_notice():
@@ -55,6 +59,7 @@ def test_render_uses_single_line_when_finding_given():
 
 @pytest.mark.parametrize("tag,expected", [("zh-Hans-JP", "zh"), ("zh_CN.UTF-8", "zh"),
                                           ("en_US.UTF-8", "en"), ("ja_JP", "en"),
+                                          ("vi-VN", "vi"), ("vi_VN.UTF-8", "vi"),
                                           ("C", None), ("", None)])
 def test_normalize(tag, expected):
     assert i18n._normalize(tag) == expected
@@ -71,6 +76,15 @@ def test_macos_prefers_apple_languages_over_lang(monkeypatch):
 
 def test_explicit_setting_wins():
     assert i18n.ui_lang("en") == "en" and i18n.ui_lang("zh") == "zh"
+    assert i18n.ui_lang("vi") == "vi"
+
+
+def test_every_message_has_every_language():
+    from claude_statusbar.picker import TEXT
+    from claude_statusbar.risk_line import MESSAGES
+    for table in (TEXT, MESSAGES):
+        for key, entry in table.items():
+            assert set(i18n.SUPPORTED) <= set(entry), key
 
 
 def test_colored_risk_line_links_ip_check_and_doctor():

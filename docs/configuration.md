@@ -54,7 +54,7 @@ Persisted to `~/.claude/claude-statusbar.json`:
 | `color_ok` / `color_warn` / `color_hot` / `color_worktree` | hex, `null` | Override the theme's severity colors / worktree-marker hue; empty string restores the theme default |
 | `worktree_glyph` | string, `🌳` | Glyph inside the worktree count: `worktree (🌳3)`. Any 1-2 cell symbol (`⑂`, `⧉`, `🌲`) |
 | `auto_upgrade` | bool, `true` | Once-a-day detached self-upgrade, every install channel including the standalone binary; `CLAUDE_STATUSBAR_NO_UPDATE=1` overrides |
-| `lang` | `auto` / `zh` / `en` | Language of the IP / endpoint notice lines. `auto` follows the OS (macOS: first system language, not `$LANG`) |
+| `lang` | `auto` / `zh` / `en` / `vi` | Language of the IP / endpoint notice lines and the `cs theme` picker. `auto` follows the OS (macOS: first system language, not `$LANG`) |
 | `api_mode` | `auto` / `on` / `off` | No-quota mode (see [No-quota mode](no-quota-mode.md)); `CS_API_MODE` env overrides |
 
 Full per-key detail is in the [segment reference](segments.md) or

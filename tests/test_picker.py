@@ -89,7 +89,22 @@ def test_interactive_session_marks_looks_seen(live_cfg, monkeypatch):
     assert cfg_mod.load_config().looks_seen == cfg_mod.LOOKS_VERSION
 
 
-@pytest.mark.parametrize("lang,text", [("zh", "cs theme"), ("en", "New looks")])
+def test_vietnamese_ui(live_cfg, capsys):
+    cfg_mod.set_value("lang", "vi")
+    picker.run(no_color=True)
+    out = capsys.readouterr().out
+    assert "Aurora, thanh khối (mặc định)" in out and "← hiện tại" in out
+
+
+def test_missing_translation_falls_back_to_english(monkeypatch):
+    monkeypatch.setitem(picker.TEXT, "current", {"zh": "← 当前", "en": "← current"})
+    monkeypatch.setattr(picker, "_lang", "vi")
+    assert picker.t("current") == "← current"
+    assert picker.hint_text("fr").startswith("✦ New looks")
+
+
+@pytest.mark.parametrize("lang,text", [("zh", "cs theme"), ("en", "New looks"),
+                                       ("vi", "Có giao diện mới")])
 def test_bar_shows_hint_only_while_looks_unseen(lang, text):
     from claude_statusbar.styles import render
     kw = dict(msgs_pct=10, weekly_pct=20, reset_5h="1h", reset_7d="2d",

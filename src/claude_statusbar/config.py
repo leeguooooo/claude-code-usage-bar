@@ -353,7 +353,7 @@ _VALID_DENSITY = {"compact", "regular", "cozy"}
 _VALID_BAR_GLYPH = {"block", "thin"}
 _VALID_CWD_STYLE = {"basename", "full"}
 _VALID_NARROW_LAYOUT = {"drop", "stack"}
-_VALID_LANG = {"auto", "zh", "en"}
+_VALID_LANG = {"auto", "zh", "en", "vi"}
 
 
 def set_value(key: str, value: str, path: Optional[Path] = None) -> StatusbarConfig:

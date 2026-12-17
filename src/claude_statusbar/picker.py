@@ -17,26 +17,38 @@ LOOKS = [
 ]
 
 TEXT = {
-    "title":         {"zh": "选择状态栏外观", "en": "Pick a status-bar look"},
+    "title":         {"zh": "选择状态栏外观", "en": "Pick a status-bar look",
+                      "vi": "Chọn giao diện thanh trạng thái"},
     "keys":          {"zh": "↑/↓ 或 1-3 选择 · 回车应用 · q 取消",
-                      "en": "↑/↓ or 1-3 to move · Enter to apply · q to cancel"},
-    "current":       {"zh": "← 当前", "en": "← current"},
-    "label_block":   {"zh": "Aurora 方块（默认）", "en": "Aurora, block bars (default)"},
-    "label_thin":    {"zh": "Aurora 细线", "en": "Aurora, thin line"},
-    "label_classic": {"zh": "Classic 原版", "en": "Classic"},
-    "prompt":        {"zh": "输入 1-3 应用（回车取消）：", "en": "Type 1-3 to apply (Enter cancels): "},
-    "cancelled":     {"zh": "已取消，外观没变。", "en": "Cancelled — look unchanged."},
-    "unchanged":     {"zh": "没变，还是当前这个。", "en": "No change — that's already the current look."},
+                      "en": "↑/↓ or 1-3 to move · Enter to apply · q to cancel",
+                      "vi": "↑/↓ hoặc 1-3 để chọn · Enter để áp dụng · q để hủy"},
+    "current":       {"zh": "← 当前", "en": "← current",
+                      "vi": "← hiện tại"},
+    "label_block":   {"zh": "Aurora 方块（默认）", "en": "Aurora, block bars (default)",
+                      "vi": "Aurora, thanh khối (mặc định)"},
+    "label_thin":    {"zh": "Aurora 细线", "en": "Aurora, thin line",
+                      "vi": "Aurora, đường mảnh"},
+    "label_classic": {"zh": "Classic 原版", "en": "Classic",
+                      "vi": "Classic"},
+    "prompt":        {"zh": "输入 1-3 应用（回车取消）：", "en": "Type 1-3 to apply (Enter cancels): ",
+                      "vi": "Nhập 1-3 để áp dụng (Enter để hủy): "},
+    "cancelled":     {"zh": "已取消，外观没变。", "en": "Cancelled — look unchanged.",
+                      "vi": "Đã hủy — giao diện không đổi."},
+    "unchanged":     {"zh": "没变，还是当前这个。", "en": "No change — that's already the current look.",
+                      "vi": "Không đổi — đây đã là giao diện hiện tại."},
     "applied":       {"zh": "已切换到 {label}，状态栏下一次刷新就生效。",
-                      "en": "Switched to {label}. The status bar picks it up on its next refresh."},
+                      "en": "Switched to {label}. The status bar picks it up on its next refresh.",
+                      "vi": "Đã chuyển sang {label}. Thanh trạng thái sẽ áp dụng ở lần làm mới tiếp theo."},
     "hint":          {"zh": "✦ 外观有更新 · 在终端运行 cs theme 挑一个",
-                      "en": "✦ New looks available · run cs theme in a terminal to pick one"},
+                      "en": "✦ New looks available · run cs theme in a terminal to pick one",
+                      "vi": "✦ Có giao diện mới · chạy cs theme trong terminal để chọn"},
 }
 _lang = "en"
 
 
 def t(key: str, **kw) -> str:
-    return TEXT[key][_lang].format(**kw)
+    entry = TEXT[key]
+    return (entry.get(_lang) or entry["en"]).format(**kw)
 
 GOLD = "\033[38;2;212;175;55m\033[1m"
 DIM = "\033[38;2;110;110;115m"
@@ -155,7 +167,8 @@ def _numbered(cur: str, previews: list, color: bool) -> Optional[str]:
 
 def hint_text(lang: str) -> str:
     """The bar's one-line nudge while `looks_seen` < LOOKS_VERSION."""
-    return TEXT["hint"][lang if lang in ("zh", "en") else "en"]
+    entry = TEXT["hint"]
+    return entry.get(lang) or entry["en"]
 
 
 def _mark_seen(cfg_mod) -> None:

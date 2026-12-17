@@ -766,7 +766,8 @@ def render_ocs_line_aurora(ocs_text: str, unread, lan, *, theme: Theme,
     segs = [c(DIM, "ocs ") + c(BASE, name) + (c(DIM, f" {ident}") if sep else "")]
     if unread:
         segs.append(c(soft(theme.s_warn),
-                      f"{unread} 条未读" if lang == "zh" else f"{unread} unread"))
+                      {"zh": f"{unread} 条未读", "vi": f"{unread} chưa đọc"}.get(
+                          lang, f"{unread} unread")))
     if lan:
         if not lan.get("running"):
             segs.append(c(DIM, "lan ") + c(soft(theme.s_warn), "off"))

@@ -331,6 +331,7 @@ def test_saving_other_config_path_leaves_renders(tmp_path):
 def test_lang_validation(tmp_path):
     p = tmp_path / "c.json"
     assert cfg_mod.set_value("lang", "zh", p).lang == "zh"
+    assert cfg_mod.set_value("lang", "vi", p).lang == "vi"
     with pytest.raises(ValueError):
         cfg_mod.set_value("lang", "fr", p)
 

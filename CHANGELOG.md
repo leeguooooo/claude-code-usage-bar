@@ -9,6 +9,14 @@ For a quick overview of the latest release, see the
 
 ---
 
+## v3.55.0 — 2026-12-17
+
+### Added
+- 界面语言新增越南语：`cs config set lang vi`，`lang auto` 在越南语系统上也会自动选中。翻译范围和中文一样：IP / 端点提示行、`cs theme` 选外观界面、ocs 未读数；条上的标签、数字和符号不翻译。感谢 @baductugo-bot 提议（#88）。
+
+### Fixed
+- 某条文案缺少当前语言的译文时回退到英文，不再报错（之前 `cs theme` 选外观界面在这种情况下会抛 KeyError）。
+
 ## v3.54.1 — 2026-12-12
 
 ### Fixed
