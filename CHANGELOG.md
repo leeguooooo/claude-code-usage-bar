@@ -9,6 +9,11 @@ For a quick overview of the latest release, see the
 
 ---
 
+## v3.56.1 — 2026-12-22
+
+### Changed
+- aurora 的重置倒计时换回 ⏰，3.56.0 里的灰色 `↻` 不好看。
+
 ## v3.56.0 — 2026-12-22
 
 ### Added

@@ -313,7 +313,7 @@ def _aurora_scoped_segment(theme: Theme, bar_glyph: str, reset_7d: str,
         reset = _aurora_countdown(remaining)
         # Compact (phone) rows drop it when the 7d reset is on the line anyway.
         if reset != reset_7d and not (compact and reset_7d):
-            out += f" {edge}↻ {mute}{reset}{RESET}"
+            out += f" {edge}⏰{mute}{reset}{RESET}"
         return out if use_color else _strip(out)
     return segment
 
@@ -365,7 +365,7 @@ def render_aurora(
         rgb = window_severity_rgb(p, chip, theme,
                                   warning_threshold, critical_threshold)
         out = (f"{MUTE}{label}{RESET} {bar(p, wide)} {pct_text(p, rgb)} "
-               f"{EDGE}↻ {MUTE}{reset or '--'}{emoji}{RESET}")
+               f"{EDGE}⏰{MUTE}{reset or '--'}{emoji}{RESET}")
         if chip:
             out += " " + _render_projection(chip, theme, True)
         # Same rule as classic: a usable projection wins over the ⚠ forecast.

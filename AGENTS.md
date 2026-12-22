@@ -28,6 +28,7 @@ Features pile up; the bar must not. Before adding or changing anything visible:
 - **Three rows at most in normal use**: quota, project, collaboration (ocs + shikigami). A new part joins one of them, or replaces something; it doesn't add a row. Opt-in rows (`show_mode`, activity) and risk warnings are the exceptions. Wrapping in a narrow pane is fine.
 - **Nothing to say, nothing shown**: no zeros, idle or offline states, or values that never change. If it needs no attention and nobody would act on it, leave it out.
 - **Color belongs to row 1.** Lower rows are grey text; only small dots carry color, and amber / red mean "you need to act".
+- **Keep the ⏰ before reset countdowns**, in every look. A grey `↻` was tried in 3.56.0 and looked worse.
 - **Look before merging**: compare before/after renders at a wide and a narrow width. If it doesn't look better or earn its space, don't ship it.
 
 ## Testing Guidelines

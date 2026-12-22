@@ -14,9 +14,9 @@ reference](configuration.md) or `cs config set <key> <value>`.
 |---------|---------|
 | `5h[27%]` | 5-hour rate-limit usage (rolling window from Anthropic API headers) |
 | `⟳ 5h/7d stale·restart` | Shown (in place of the two bars) when the cached 5h/7d data has gone stale because cs stopped receiving fresh ticks — usually another tool displaced the statusLine, or the daemon died. Restart Claude Code to refresh; if it keeps happening, run `cs --setup` to reclaim the statusLine. `cs doctor` explains it in detail. |
-| `⏰1h28m` | Time until the 5-hour window resets (`↻ 1h28m` in aurora) |
+| `⏰1h28m` | Time until the 5-hour window resets |
 | `7d[79%]` | 7-day rate-limit usage |
-| `⏰11h28m` | Time until the 7-day window resets (`↻ 11h28m` in aurora) |
+| `⏰11h28m` | Time until the 7-day window resets |
 | `→42%` / `→88%` | Projected end-of-window usage at your current rhythm (`show_projection`, on by default). Muted < 80%, yellow ≥ 80%, red ≥ 100%. The 5h model blends recent pace + whole-window average + a local baseline; the 7d model integrates learned day/night/weekend buckets so a busy first day isn't extrapolated across the week. |
 | `⚠~18m` | At-risk warning chip — only when a window is projected to hit 100% **and** the cap is imminent (≤ 1 h). Separate from the projection (`show_forecast`, on by default). |
 | `Opus 4.8(350.0k/1.0M)` | Model name + current context window usage |
