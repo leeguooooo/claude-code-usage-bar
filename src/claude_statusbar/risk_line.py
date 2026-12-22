@@ -12,11 +12,11 @@ MESSAGES = {
     "unsupported_region": {"en": "unsupported region", "zh": "不支持的地区",
                            "vi": "khu vực không được hỗ trợ"},
     "vpn_exit":           {"en": "VPN exit", "zh": "VPN 出口",
-                           "vi": "lối ra VPN"},
+                           "vi": "IP của VPN"},
     "risk_signal":        {"en": "network risk signal", "zh": "网络风险信号",
                            "vi": "tín hiệu rủi ro mạng"},
     "exits_differ":       {"en": "geolocation differs", "zh": "出口国家不同",
-                           "vi": "vị trí địa lý khác nhau"},
+                           "vi": "khác quốc gia"},
     "risky_network":      {"en": "risky network", "zh": "网络有风险",
                            "vi": "mạng có rủi ro"},
     "check_unavailable":  {"en": "check unavailable", "zh": "检测不可用",
@@ -25,7 +25,7 @@ MESSAGES = {
                            "vi": "chưa kiểm tra siêu dữ liệu"},
     # hints
     "route_unverified":   {"en": "route unverified", "zh": "实际路线未验证",
-                           "vi": "chưa xác minh tuyến"},
+                           "vi": "chưa xác minh tuyến mạng"},
     "review_network":     {"en": "review before sign-in", "zh": "登录前先检查网络",
                            "vi": "kiểm tra mạng trước khi đăng nhập"},
     "status_unknown":     {"en": "status unknown", "zh": "状态未知",
@@ -38,11 +38,11 @@ MESSAGES = {
     "last_failed":        {"en": "last known; refresh failed", "zh": "上次结果；刷新失败",
                            "vi": "kết quả gần nhất; làm mới thất bại"},
     "last_stale":         {"en": "last known; check stale", "zh": "上次结果；检测过期",
-                           "vi": "kết quả gần nhất; đã quá hạn"},
+                           "vi": "kết quả gần nhất; dữ liệu đã cũ"},
     "custom_endpoint":    {"en": "custom endpoint", "zh": "自定义端点",
                            "vi": "endpoint tùy chỉnh"},
     "exits":              {"en": "exits", "zh": "出口",
-                           "vi": "lối ra"},
+                           "vi": "IP ra"},
 }
 
 GLYPH = {"crit": "✗", "warn": "⚠", "note": "◌"}

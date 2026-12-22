@@ -19,7 +19,7 @@ def test_region_finding_one_line_both_languages():
     f = ip_risk.finding(CN_V6)
     assert plain(f, "en") == "✗ IPv6 CN │ unsupported region │ route unverified · cs doctor"
     assert plain(f, "zh") == "✗ IPv6 CN │ 不支持的地区 │ 实际路线未验证 · cs doctor"
-    assert plain(f, "vi") == ("✗ IPv6 CN │ khu vực không được hỗ trợ │ chưa xác minh tuyến"
+    assert plain(f, "vi") == ("✗ IPv6 CN │ khu vực không được hỗ trợ │ chưa xác minh tuyến mạng"
                               " · cs doctor")
     assert f.legacy == ip_risk.line_text(CN_V6)
 

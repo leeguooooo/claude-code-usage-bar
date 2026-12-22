@@ -9,6 +9,11 @@ For a quick overview of the latest release, see the
 
 ---
 
+## Unreleased
+
+### Changed
+- Reworded six Vietnamese strings in the risk line and the ocs unread count so they read naturally in place. Thanks @baductugo-bot (#89).
+
 ## v3.55.0 — 2026-12-17
 
 ### Added
