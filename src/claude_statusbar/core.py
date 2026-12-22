@@ -1314,10 +1314,20 @@ def main(json_output: bool = False,
             from .ocs import ocs_label, ocs_status
             _sid = str(stdin_data.get('session_id') or '')
             _ocs = ocs_label(_sid)
-            if _ocs:
-                _st = ocs_status(_sid)
+            _st = ocs_status(_sid)
+            if _ocs or _st["unread"] or _st["lan"]:
                 cwd_kwargs = {**cwd_kwargs, "ocs_text": _ocs,
                               "ocs_unread": _st["unread"], "ocs_lan": _st["lan"]}
+        except Exception:
+            pass
+
+    # Optional shikigami on-call line: machine-wide cache, same never-block rule.
+    if cfg.show_shikigami:
+        try:
+            from .shikigami import oncall_status
+            _oncall = oncall_status()
+            if _oncall:
+                cwd_kwargs = {**cwd_kwargs, "shikigami": _oncall}
         except Exception:
             pass
 

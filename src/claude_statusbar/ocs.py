@@ -1,7 +1,8 @@
-"""open-cross-session (ocs) line: `ocs boss · claude-7d5a5d07 · ✉3 · lan win`.
+"""open-cross-session (ocs) line: `ocs boss · ✉3 · lan win`.
 
-Shows this session's ocs name + stable id so other agents can `ocs dm` it,
-plus its unread DM count and the LAN bridge state. The only interfaces we
+Shows the name given with `ocs rename`, the unread DM count, and the LAN peers
+in contact right now. An unnamed session's id, idle peers and a quiet bridge are
+not drawn (`ocs whoami` has the id): they never change, so they are only noise. The only interfaces we
 depend on are the ocs CLI's JSON output — ``ocs whoami --json --session <sid>``,
 ``ocs inbox --json --session <sid>`` and ``ocs lan status --json``
 — never ~/.ocs internals, whose format ocs reserves the right to change. Each
@@ -272,14 +273,10 @@ def _refresh_locked(session_id: str, timeout_s: float) -> None:
 
 
 def format_label(entry: Optional[dict]) -> str:
-    """`boss · claude-7d5a5d07` / `claude-7d5a5d07` — "" when not addressable."""
+    """The session's `ocs rename` name, "" when it has none."""
     if not isinstance(entry, dict) or not entry.get("ok"):
         return ""
-    ident = _clean(entry.get("id"))
-    if ident is None:
-        return ""
-    name = _clean(entry.get("name"))
-    return f"{name} · {ident}" if name else ident
+    return _clean(entry.get("name")) or ""
 
 
 def format_unread(entry: Optional[dict]) -> Optional[int]:
@@ -293,8 +290,9 @@ def format_unread(entry: Optional[dict]) -> Optional[int]:
 
 
 def format_lan(entry: Optional[dict], now: Optional[float] = None) -> Optional[dict]:
-    """``{"running", "peers": [(label, recent)], "more"}`` for display, or None
-    when the LAN bridge is neither running nor paired with anyone."""
+    """``{"running", "peers": [label], "more"}`` with the peers heard from in
+    the last PEER_RECENT_S. None when there is nothing to say: no such peer, or
+    a stopped bridge that nobody is paired with."""
     if not isinstance(entry, dict) or not entry.get("ok"):
         return None
     lan = entry.get("lan")
@@ -303,6 +301,7 @@ def format_lan(entry: Optional[dict], now: Optional[float] = None) -> Optional[d
     running = lan.get("running") is True
     raw = lan.get("peers") if isinstance(lan.get("peers"), list) else []
     now = time.time() if now is None else now
+    paired = False
     peers = []
     for peer in raw:
         if not isinstance(peer, dict):
@@ -310,14 +309,12 @@ def format_lan(entry: Optional[dict], now: Optional[float] = None) -> Optional[d
         label = _clean(peer.get("label"))
         if label is None:
             continue
+        paired = True
         seen = peer.get("seen")
-        recent = (isinstance(seen, (int, float))
-                  and 0 <= now - seen < PEER_RECENT_S)
-        peers.append((label, bool(recent)))
-    if not running and not peers:
+        if isinstance(seen, (int, float)) and 0 <= now - seen < PEER_RECENT_S:
+            peers.append(label)
+    if not (peers if running else paired):
         return None
-    # Recently seen peers first, so the cap never hides the reachable ones.
-    peers.sort(key=lambda p: not p[1])
     return {"running": running, "peers": peers[:MAX_PEERS_SHOWN],
             "more": max(0, len(peers) - MAX_PEERS_SHOWN)}
 
@@ -325,7 +322,7 @@ def format_lan(entry: Optional[dict], now: Optional[float] = None) -> Optional[d
 def ocs_status(session_id: str) -> dict:
     """Unread count + LAN state from the same cache ``ocs_label`` keeps fresh.
     Call after ``ocs_label``; never spawns anything itself."""
-    if not session_id or not _SID_RE.match(session_id):
+    if not session_id or not _SID_RE.match(session_id) or find_ocs() is None:
         return {"unread": None, "lan": None}
     entry = read_cache(session_id)
     return {"unread": format_unread(entry), "lan": format_lan(entry)}

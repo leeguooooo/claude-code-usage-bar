@@ -93,6 +93,7 @@ def test_duration_minutes_drops_seconds():
 
 def test_duration_hours():
     assert format_duration_short(65 * 60_000) == "1h05m"
+    assert format_duration_short((340 * 60 + 15) * 60_000) == "14d4h"
 
 
 def test_duration_zero_is_empty():

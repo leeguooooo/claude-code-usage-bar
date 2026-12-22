@@ -38,7 +38,8 @@ give a short confirmation (one line, no lecture).
 | Toggle session cost display | `cs config set show_cost true\|false` |
 | Toggle prompt-cache countdown | `cs config set show_cache_age true\|false` |
 | Toggle project + branch 2nd line | `cs config set show_project_branch true\|false` (default `true`) |
-| Toggle the ocs line (`ocs boss · claude-7d5a5d07 · ✉3 · lan win`: address, unread DMs, LAN bridge; own line; auto-hidden without ocs ≥ 0.5.0, `✉` needs an ocs whose `inbox` accepts `--session`) | `cs config set show_ocs true\|false` (default `true`) |
+| Toggle the ocs line (`ocs boss · ✉3 · lan win`: session name, unread DMs, LAN peers in contact; hidden when there is nothing to show; the session id is in `ocs whoami`) | `cs config set show_ocs true\|false` (default `true`) |
+| Toggle the shikigami on-call line (state plus clickable open / pause / resume; shares the ocs row; macOS, hidden when idle or on-call is not set up) | `cs config set show_shikigami true\|false` (default `true`) |
 | Toggle todo progress (`▸ task 3/7`, 3rd line) | `cs config set show_todos true\|false` (default `true`) |
 | Toggle active-tool indicator `◐` (3rd line) | `cs config set show_tools true\|false` |
 | Toggle completed-tool rollup `✓ name×N` (3rd line) | `cs config set show_tool_rollup true\|false` (default off — volume tally) |
@@ -119,7 +120,7 @@ Every numeric segment colors itself by its own severity (since v3.4):
 - 5h → `theme.s_*` chosen from `msgs_pct`
 - 7d → `theme.s_*` chosen from `weekly_pct`
 - model+context → `theme.s_*` chosen from `ctx_used_pct` (None → neutral)
-- cache → its own string-age severity (COLD → red, <1m → yellow, else green)
+- cache → its own string-age severity (COLD → red in classic, grey in aurora; <1m → yellow, else green)
 - `[ ]`, `( )`, ` | ` → `theme.mute` (recede behind data)
 
 ## Common diagnostic flows

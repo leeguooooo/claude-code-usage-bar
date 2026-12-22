@@ -244,7 +244,7 @@ def test_aurora_puts_per_model_limit_on_line_one_after_the_quotas():
 def test_aurora_per_model_limit_shows_its_own_reset_when_it_differs():
     out = _render("aurora", 500, layout="drop", per_model_limits=_fable(days=1.5),
                   reset_7d="2d18h", per_model_projection=False)
-    assert "Fable ■■■■■■■■ 59% ⏰1d12h" in out
+    assert "Fable ■■■■■■■■ 59% ↻ 1d12h" in out
 
 
 def test_classic_per_model_row_is_unchanged():
@@ -256,7 +256,7 @@ def test_aurora_per_model_limit_keeps_its_reset_when_7d_is_hidden():
     out = _render("aurora", 500, layout="drop", per_model_limits=_fable(),
                   reset_7d="2d18h", show_weekly=False, per_model_projection=False)
     assert "7d" not in out
-    assert "Fable ■■■■■■■■ 59% ⏰2d18h" in out
+    assert "Fable ■■■■■■■■ 59% ↻ 2d18h" in out
 
 
 def test_aurora_merges_the_session_models_own_limit_into_the_model_segment():

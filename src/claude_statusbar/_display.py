@@ -15,13 +15,17 @@ _SGR_RE = re.compile(r"\x1b\[([0-9;:]*)m")
 _RESET = "\x1b[0m"
 _OSC8_RE = re.compile(r"\x1b\]8;[^;\x07\x1b]*;([^\x07\x1b]*)(?:\x07|\x1b\\)")
 _LINK_CLOSE = "\x1b]8;;\x07"
-_SAFE_URL_RE = re.compile(r"https?://[!-~]+")
+_SAFE_URL_RE = re.compile(
+    r"https?://[!-~]+"
+    # The on-call line's own links (shikigami.py); no other custom scheme.
+    r"|shikigami://oncall/(?:open|(?:pause|resume)\?t=[A-Za-z0-9_-]{16,128})")
 
 
 def hyperlink(text: str, url: Optional[str]) -> str:
     """OSC 8 link (Cmd/Ctrl+click in terminals that support it; Claude Code
     passes it through). BEL-terminated, as Claude Code's statusline docs show.
-    Anything but a plain printable http(s) URL leaves the text unlinked."""
+    Anything but a plain printable http(s) URL or a known shikigami on-call
+    link leaves the text unlinked."""
     if not url or not _SAFE_URL_RE.fullmatch(url):
         return text
     return f"\x1b]8;;{url}\x07{text}{_LINK_CLOSE}"

@@ -75,8 +75,8 @@ def test_parse_whoami_rejects(stdout):
 
 
 def test_format_label():
-    assert ocs.format_label({"ok": True, "id": "claude-1", "name": "boss"}) == "boss · claude-1"
-    assert ocs.format_label({"ok": True, "id": "claude-1", "name": None}) == "claude-1"
+    assert ocs.format_label({"ok": True, "id": "claude-1", "name": "boss"}) == "boss"
+    assert ocs.format_label({"ok": True, "id": "claude-1", "name": None}) == ""
     assert ocs.format_label({"ok": False}) == ""
     assert ocs.format_label(None) == ""
 
@@ -119,7 +119,7 @@ def test_refresh_writes_cache_and_label(home):
     ocs.refresh(SID)
     entry = ocs.read_cache(SID)
     assert entry["ok"] is True
-    assert ocs.ocs_label(SID, spawn=False) == "boss · claude-7d5a5d07"
+    assert ocs.ocs_label(SID, spawn=False) == "boss"
 
 
 def test_old_ocs_exit_1_hides(home):
@@ -137,7 +137,7 @@ def test_stale_cache_serves_last_label_and_spawns(home, monkeypatch):
     import subprocess
     monkeypatch.setattr(subprocess, "Popen",
                         lambda argv, **kw: spawned.append(argv))
-    assert ocs.ocs_label(SID) == "old · claude-7d5a5d07"
+    assert ocs.ocs_label(SID) == "old"
     assert spawned and spawned[0][1:] == ["-m", "claude_statusbar.ocs", SID]
     # inflight marker suppresses a second spawn on the next render
     ocs.ocs_label(SID)
@@ -183,9 +183,9 @@ def _render(**kw):
 def test_ocs_always_on_its_own_line(show_pb, use_color):
     out = _strip(_render(use_color=use_color, show_project_branch=show_pb,
                          identity=_info(), identity_dirty=False,
-                         ocs_text="boss · claude-7d5a5d07"))
+                         ocs_text="boss"))
     lines = out.split("\n")
-    assert "ocs boss · claude-7d5a5d07" in lines
+    assert "ocs boss" in lines
     # never trails the branch line
     assert not any("⎇" in ln and "ocs" in ln for ln in lines)
 
@@ -216,13 +216,13 @@ def test_refresh_collects_unread_and_lan(home):
     ocs.refresh(SID)
     st = ocs.ocs_status(SID)
     assert st["unread"] == 3
-    assert st["lan"] == {"running": True, "peers": [("win", True), ("nas", False)], "more": 0}
+    assert st["lan"] == {"running": True, "peers": ["win"], "more": 0}
 
 
 def test_old_ocs_without_inbox_session_hides_only_extras(home):
     _fake_ocs(home, json.dumps({"id": "claude-7d5a5d07", "name": "boss"}))
     ocs.refresh(SID)
-    assert ocs.ocs_label(SID, spawn=False) == "boss · claude-7d5a5d07"
+    assert ocs.ocs_label(SID, spawn=False) == "boss"
     assert ocs.ocs_status(SID) == {"unread": None, "lan": None}
 
 
@@ -232,13 +232,21 @@ def test_zero_unread_and_idle_lan_hide():
     assert ocs.format_lan(entry) is None
 
 
-def test_lan_caps_peers_recent_first():
+def test_lan_lists_only_recent_peers_and_caps_them():
     now = time.time()
-    peers = [{"label": f"p{i}", "seen": now - 86400} for i in range(4)]
-    peers.append({"label": "live", "seen": now - 5})
+    peers = [{"label": "gone", "seen": now - 86400}]
+    peers += [{"label": f"p{i}", "seen": now - 5} for i in range(5)]
     lan = ocs.format_lan({"ok": True, "lan": {"running": True, "peers": peers}}, now=now)
-    assert lan["peers"][0] == ("live", True)
-    assert len(lan["peers"]) == ocs.MAX_PEERS_SHOWN and lan["more"] == 2
+    assert lan["peers"] == ["p0", "p1", "p2"]
+    assert lan["more"] == 2
+
+
+def test_lan_hides_when_no_peer_is_around():
+    old = [{"label": "win", "seen": time.time() - 86400}]
+    assert ocs.format_lan({"ok": True, "lan": {"running": True, "peers": old}}) is None
+    # Paired but stopped is something to act on.
+    assert ocs.format_lan({"ok": True, "lan": {"running": False, "peers": old}}) == {
+        "running": False, "peers": [], "more": 0}
 
 
 def test_lan_status_rejects_garbage():
@@ -249,15 +257,23 @@ def test_lan_status_rejects_garbage():
 
 @pytest.mark.parametrize("use_color", [True, False])
 @pytest.mark.parametrize("unread,lan,expected", [
-    (3, {"running": True, "peers": [("win", True)], "more": 0},
-     "ocs boss · claude-7d5a5d07 · ✉3 · lan win"),
-    (None, {"running": False, "peers": [("win", False)], "more": 0},
-     "ocs boss · claude-7d5a5d07 · lan off"),
-    (None, {"running": True, "peers": [], "more": 0},
-     "ocs boss · claude-7d5a5d07 · lan on"),
-    (None, None, "ocs boss · claude-7d5a5d07"),
+    (3, {"running": True, "peers": ["win"], "more": 0},
+     "ocs boss · ✉3 · lan win"),
+    (None, {"running": False, "peers": [], "more": 0},
+     "ocs boss · lan off"),
+    (None, None, "ocs boss"),
 ])
 def test_ocs_line_extras(use_color, unread, lan, expected):
-    out = _strip(_render(use_color=use_color, ocs_text="boss · claude-7d5a5d07",
+    out = _strip(_render(use_color=use_color, ocs_text="boss",
                          ocs_unread=unread, ocs_lan=lan))
     assert expected in out.split("\n")
+
+
+@pytest.mark.parametrize("style", ["aurora", "classic"])
+def test_unnamed_session_shows_only_what_matters(style):
+    from claude_statusbar.styles import render
+    kw = dict(msgs_pct=10, weekly_pct=20, model="Opus 5", reset_5h="4h",
+              reset_7d="6d", theme=get_theme("graphite"), use_color=False)
+    assert "ocs" not in render(style, **kw)
+    assert render(style, ocs_unread=2, **kw).split("\n")[-1] in (
+        "ocs 2 unread", "ocs ✉2")

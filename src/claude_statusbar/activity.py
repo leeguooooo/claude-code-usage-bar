@@ -92,7 +92,7 @@ def shorten_tool_name(name: str, max_len: int = 20) -> str:
 
 
 def format_duration_short(ms: int) -> str:
-    """Coarse session duration: `45s`, `12m`, `1h05m`. 0 → ""."""
+    """Coarse session duration: `45s`, `12m`, `1h05m`, `14d4h`. 0 → ""."""
     try:
         s = int(ms) // 1000
     except (TypeError, ValueError):
@@ -103,7 +103,9 @@ def format_duration_short(ms: int) -> str:
         return f"{s}s"
     if s < 3600:
         return f"{s // 60}m"
-    return f"{s // 3600}h{(s % 3600) // 60:02d}m"
+    if s < 86400:
+        return f"{s // 3600}h{(s % 3600) // 60:02d}m"
+    return f"{s // 86400}d{(s % 86400) // 3600}h"
 
 
 def format_lines(added: int, removed: int) -> str:

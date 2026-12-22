@@ -274,6 +274,18 @@ def _aurora_model_matches(model, label: str) -> bool:
     return bool(label) and (name == label or name.startswith(label + " "))
 
 
+def _limits_in_use(limits, model):
+    """Per-model limits worth a bar: used this week, or the session's own model.
+    An untouched limit of some other model reads `0%` for days."""
+    def shown(row):
+        try:
+            return (round(float(row["percent"])) > 0
+                    or _aurora_model_matches(model, str(row["label"])))
+        except (TypeError, KeyError, ValueError, OverflowError):
+            return False
+    return [row for row in limits if shown(row)] if isinstance(limits, list) else []
+
+
 def _aurora_scoped_segment(theme: Theme, bar_glyph: str, reset_7d: str,
                            use_color: bool, model: str = "",
                            compact: bool = False):
@@ -301,7 +313,7 @@ def _aurora_scoped_segment(theme: Theme, bar_glyph: str, reset_7d: str,
         reset = _aurora_countdown(remaining)
         # Compact (phone) rows drop it when the 7d reset is on the line anyway.
         if reset != reset_7d and not (compact and reset_7d):
-            out += f" {edge}⏰{mute}{reset}{RESET}"
+            out += f" {edge}↻ {mute}{reset}{RESET}"
         return out if use_color else _strip(out)
     return segment
 
@@ -353,7 +365,7 @@ def render_aurora(
         rgb = window_severity_rgb(p, chip, theme,
                                   warning_threshold, critical_threshold)
         out = (f"{MUTE}{label}{RESET} {bar(p, wide)} {pct_text(p, rgb)} "
-               f"{EDGE}⏰{MUTE}{reset or '--'}{emoji}{RESET}")
+               f"{EDGE}↻ {MUTE}{reset or '--'}{emoji}{RESET}")
         if chip:
             out += " " + _render_projection(chip, theme, True)
         # Same rule as classic: a usable projection wins over the ⚠ forecast.
@@ -416,7 +428,9 @@ def render_aurora(
         parts.append(f"{MUTE}{lang_body}{RESET}")
 
     if cache_age_text:
-        col = _fg(_cache_severity(theme, cache_age_text))
+        # COLD is the normal state of a session left alone: grey, not an alarm.
+        col = (MUTE if cache_age_text == "COLD"
+               else _fg(_cache_severity(theme, cache_age_text)))
         parts.append(f"{col}❄ {_aurora_cache_text(cache_age_text)}{RESET}")
 
     if bypass:
@@ -692,15 +706,16 @@ def render_identity_line_aurora(info, *, theme: Theme, dirty,
                                 cwd_text: str = "",
                                 worktree_glyph: str = "🌳",
                                 lang: str = "en",
-                                use_color: bool = True) -> str:
+                                use_color: bool = True,
+                                max_width: Optional[int] = None) -> str:
     """Aurora's 2nd line: `⎇ main ●↓1  ·  project  ·  +244 −3  ·  ⏱ 4m`, muted.
 
     Same facts as `render_identity_line`, regrouped behind `│` separators with
-    the branch leading. A linked worktree still leads the whole line; the trunk
-    marker appears only when other worktrees exist, the version only when an
-    update is waiting.
+    the branch leading. A linked worktree still leads the whole line; the main
+    checkout says nothing about the others. The version appears only when an
+    update is waiting. A narrow pane sheds whole segments from the right, so a
+    number is never cut in half; branch and project always stay.
     """
-    main_label = "worktree"  # same word in zh and en (leo, 2026-10-22)
     q = _aurora_quiet(theme)
     BASE, DIM, EDGE, soft = q["BASE"], q["DIM"], q["EDGE"], q["soft"]
     from ._display import hyperlink
@@ -726,6 +741,7 @@ def render_identity_line_aurora(info, *, theme: Theme, dirty,
             head += " " + c(soft(theme.s_warn), flags)
         segs.append(head)
     segs.append(link(c(BASE, info.project_name), repo_url))
+    keep = len(segs)
     if not info.in_git:
         segs.append(c(f"{DIM}{ITAL}", "no git"))
     if cwd_text and cwd_text != info.project_name:
@@ -742,89 +758,126 @@ def render_identity_line_aurora(info, *, theme: Theme, dirty,
         segs.append(" ".join(toks))
     if duration_text:
         segs.append(c(DIM, f"⏱ {duration_text}"))
-    if info.in_git and not info.is_worktree and info.worktree_count:
-        segs.append(c(DIM, f"{main_label} ({worktree_glyph}{info.worktree_count})"))
     if version_text and update_text:
         notes = ("https://github.com/leeguooooo/claude-code-usage-bar/releases/tag/"
                  f"v{update_text}")
         segs.append(c(DIM, f"v{version_text}")
                     + link(c(soft(theme.s_warn), f" ↑{update_text}"), notes))
-    return c(EDGE, _QUIET_SEP).join(segs)
+    sep = c(EDGE, _QUIET_SEP)
+    while (max_width and len(segs) > keep
+           and visible_width(sep.join(segs)) > max_width):
+        segs.pop()
+    return sep.join(segs)
 
 
 def render_ocs_line_aurora(ocs_text: str, unread, lan, *, theme: Theme,
                            use_color: bool = True, lang: str = "en") -> str:
-    """`ocs claude-b2242a10  ·  3 unread  ·  lan ● win  ● mac`, muted like line 2.
-    Unread is a word, not ✉ — the envelope renders as a mismatched emoji."""
+    """`ocs boss  ·  3 unread  ·  lan ● win`, muted like line 2; any part may be
+    missing. Unread is a word, not ✉ — the envelope renders as a mismatched emoji."""
     q = _aurora_quiet(theme)
     BASE, DIM, EDGE, soft = q["BASE"], q["DIM"], q["EDGE"], q["soft"]
 
     def c(color, text):
         return f"{color}{text}{RESET}" if use_color else text
 
-    name, sep, ident = ocs_text.partition(" · ")
-    segs = [c(DIM, "ocs ") + c(BASE, name) + (c(DIM, f" {ident}") if sep else "")]
+    segs = [c(BASE, ocs_text)] if ocs_text else []
     if unread:
         segs.append(c(soft(theme.s_warn),
                       {"zh": f"{unread} 条未读", "vi": f"{unread} tin chưa đọc"}.get(
                           lang, f"{unread} unread")))
-    if lan:
-        if not lan.get("running"):
-            segs.append(c(DIM, "lan ") + c(soft(theme.s_warn), "off"))
-        else:
-            peers = [c(soft(theme.s_ok) if recent else EDGE, "●") + " "
-                     + c(BASE if recent else DIM, label)
-                     for label, recent in (lan.get("peers") or [])]
-            body = "  ".join(peers) if peers else c(DIM, "on")
-            if lan.get("more"):
-                body += c(DIM, f" +{lan['more']}")
-            segs.append(c(DIM, "lan ") + body)
-    return c(EDGE, _QUIET_SEP).join(segs)
+    if lan and not lan.get("running"):
+        segs.append(c(DIM, "lan ") + c(soft(theme.s_warn), "off"))
+    elif lan and lan.get("peers"):
+        body = "  ".join(c(soft(theme.s_ok), "●") + " " + c(BASE, label)
+                         for label in lan["peers"])
+        if lan.get("more"):
+            body += c(DIM, f" +{lan['more']}")
+        segs.append(c(DIM, "lan ") + body)
+    return c(DIM, "ocs ") + c(EDGE, _QUIET_SEP).join(segs) if segs else ""
 
 
-def _ocs_segment(ocs_text: str, theme: Theme) -> str:
-    """`ocs boss · claude-7d5a5d07`: the `ocs` tag in edge grey, the name in
-    ink (the thing you'd type), the stable id muted."""
-    EDGE = _fg(theme.edge)
-    INK = _fg(theme.pill_ink)
-    MUTE = _fg(theme.mute)
-    name, sep, ident = ocs_text.partition(" · ")
-    if sep:
-        return (f"{EDGE}ocs{RESET} {INK}{name}{RESET} "
-                f"{MUTE}· {ident}{RESET}")
-    return f"{EDGE}ocs{RESET} {INK}{ocs_text}{RESET}"
+def _ocs_line_classic(ocs_text: str, unread, lan, theme: Theme,
+                      use_color: bool) -> str:
+    """`ocs boss · ✉3 · lan win`; a stopped bridge with paired peers is `lan off`."""
+    def c(rgb, text):
+        return f"{_fg(rgb)}{text}{RESET}" if use_color else text
 
-
-def _ocs_extras(unread, lan, theme: Theme, use_color: bool) -> str:
-    """` · ✉3 · lan win` — unread DMs in warn, LAN peers seen recently in ink,
-    stale ones muted, a stopped bridge that still has peers as `lan off`."""
-    parts = []
+    parts = [c(theme.pill_ink, ocs_text)] if ocs_text else []
     if unread:
-        parts.append(f"{_fg(theme.s_warn)}✉{unread}{RESET}" if use_color
-                     else f"✉{unread}")
-    if lan:
-        if not lan.get("running"):
-            parts.append(f"{_fg(theme.edge)}lan{RESET} {_fg(theme.s_warn)}off{RESET}"
-                         if use_color else "lan off")
-        else:
-            peers = lan.get("peers") or []
-            if use_color:
-                names = " ".join(
-                    f"{_fg(theme.pill_ink if recent else theme.mute)}{label}{RESET}"
-                    for label, recent in peers)
-            else:
-                names = " ".join(label for label, _recent in peers)
-            if lan.get("more"):
-                more = f"+{lan['more']}"
-                names += " " + (f"{_fg(theme.mute)}{more}{RESET}" if use_color else more)
-            if not peers:
-                names = f"{_fg(theme.mute)}on{RESET}" if use_color else "on"
-            parts.append((f"{_fg(theme.edge)}lan{RESET} " if use_color else "lan ")
-                         + names)
-    if not parts:
-        return ""
-    sep = f" {_fg(theme.mute)}·{RESET} " if use_color else " · "
-    return sep + sep.join(parts)
+        parts.append(c(theme.s_warn, f"✉{unread}"))
+    if lan and not lan.get("running"):
+        parts.append(c(theme.edge, "lan") + " " + c(theme.s_warn, "off"))
+    elif lan and lan.get("peers"):
+        names = " ".join(c(theme.pill_ink, label) for label in lan["peers"])
+        if lan.get("more"):
+            names += " " + c(theme.mute, f"+{lan['more']}")
+        parts.append(c(theme.edge, "lan") + " " + names)
+    return (c(theme.edge, "ocs") + " " + c(theme.mute, " · ").join(parts)
+            if parts else "")
+
+
+_SHIKIGAMI_TEXT = {
+    "en": dict(name="shikigami", all="all chats", paused="paused",
+               down="not running", pause="pause", resume="resume"),
+    "zh": dict(name="式神", all="全部", paused="已暂停",
+               down="未运行", pause="暂停", resume="恢复"),
+    "vi": dict(name="shikigami", all="tất cả", paused="đã tạm dừng",
+               down="không chạy", pause="tạm dừng", resume="tiếp tục"),
+}
+
+
+def _shikigami_counts(people, groups, lang: str) -> str:
+    """`1 人 2 群`; unknown and zero counts are left out."""
+    parts = []
+    if people:
+        parts.append({"zh": f"{people} 人", "vi": f"{people} người"}.get(
+            lang, f"{people} " + ("person" if people == 1 else "people")))
+    if groups:
+        parts.append({"zh": f"{groups} 群", "vi": f"{groups} nhóm"}.get(
+            lang, f"{groups} " + ("group" if groups == 1 else "groups")))
+    return (" " if lang == "zh" else ", ").join(parts)
+
+
+def render_shikigami_line(oncall: dict, *, theme: Theme, aurora: bool = True,
+                          use_color: bool = True, lang: str = "en",
+                          max_width: Optional[int] = None) -> str:
+    """`式神 ● 1 人 2 群 · 暂停`: the name opens the on-call page, the last word
+    pauses or resumes. In a narrow pane the detail goes before the button."""
+    from ._display import hyperlink
+    text = _SHIKIGAMI_TEXT.get(lang, _SHIKIGAMI_TEXT["en"])
+    if aurora:
+        q = _aurora_quiet(theme)
+        INK, DIM, EDGE, soft = q["BASE"], q["DIM"], q["EDGE"], q["soft"]
+    else:
+        INK, DIM, EDGE, soft = (_fg(theme.pill_ink), _fg(theme.mute),
+                                _fg(theme.edge), _fg)
+
+    def c(color, s):
+        return f"{color}{s}{RESET}" if use_color else s
+
+    state = oncall["state"]
+    dot = {"on": soft(theme.s_ok), "paused": soft(theme.s_warn),
+           "down": soft(theme.s_hot)}[state]
+    name = c(INK, text["name"])
+    if use_color:
+        name = hyperlink(name, oncall.get("open"))
+    head = f"{name} {c(dot, '●')}"
+    if state != "on":
+        detail = text[state]
+    elif oncall.get("all"):
+        detail = text["all"]
+    else:
+        detail = _shikigami_counts(oncall.get("people"), oncall.get("groups"), lang)
+    button = ""
+    # Plain text carries no links, so a button there would do nothing.
+    if use_color and oncall.get("toggle"):
+        action = text["resume" if state == "paused" else "pause"]
+        button = (c(EDGE if aurora else DIM, _QUIET_SEP if aurora else " · ")
+                  + hyperlink(c(INK, action), oncall["toggle"]))
+    line = head + (" " + c(DIM, detail) if detail else "") + button
+    if button and max_width and visible_width(line) > max_width:
+        line = head + button
+    return line
 
 
 def render_activity_line(activity, *, theme: Theme, use_color: bool = True,
@@ -1057,6 +1110,7 @@ def render(style: str, **kwargs) -> str:
     ocs_text = kwargs.pop("ocs_text", "")
     ocs_unread = kwargs.pop("ocs_unread", None)
     ocs_lan = kwargs.pop("ocs_lan", None)
+    shikigami = kwargs.pop("shikigami", None)
     worktree_glyph = kwargs.pop("worktree_glyph", "🌳")
     looks_hint = kwargs.pop("looks_hint", False)
     ip_line_text = kwargs.pop("ip_line_text", "")
@@ -1079,7 +1133,8 @@ def render(style: str, **kwargs) -> str:
     kwargs.pop("mode_phase", None)   # accepted for back-compat; gradient is static
     activity = kwargs.pop("activity", None)
     activity_opts = kwargs.pop("activity_opts", None)
-    per_model_limits = kwargs.pop('per_model_limits', [])
+    per_model_limits = _limits_in_use(kwargs.pop('per_model_limits', []),
+                                      kwargs.get('model', ''))
     per_model_projection = kwargs.pop('per_model_projection', True)
     theme = kwargs.get("theme") or get_theme("graphite")
     use_color = kwargs.get("use_color", True)
@@ -1216,8 +1271,10 @@ def render(style: str, **kwargs) -> str:
     if show_pb and info is not None:
         version_text = _statusbar_version() if show_version else ""
         update_text = _update_hint() if show_version else ""
-        identity_fn = (render_identity_line_aurora if style == "aurora"
-                       else render_identity_line)
+        if fn is render_aurora:
+            identity_fn, fit = render_identity_line_aurora, {"max_width": max_width}
+        else:
+            identity_fn, fit = render_identity_line, {}
         out = out + "\n" + identity_fn(
             info, theme=theme, dirty=dirty, ahead=ahead, behind=behind,
             duration_text=duration_text, lines_text=lines_text,
@@ -1226,6 +1283,7 @@ def render(style: str, **kwargs) -> str:
             worktree_glyph=worktree_glyph,
             lang=ui_lang,
             use_color=use_color,
+            **fit,
         )
     elif cwd_text:
         # show_cwd is on but the identity line is off — give the directory its
@@ -1235,15 +1293,25 @@ def render(style: str, **kwargs) -> str:
                    f"{_fg(theme.pill_ink)}{cwd_text}{RESET}")
         else:
             out = out + "\n" + f"⤷ {cwd_text}"
-    if ocs_text and style == "aurora":
-        out = out + "\n" + render_ocs_line_aurora(
-            ocs_text, ocs_unread, ocs_lan, theme=theme, use_color=use_color,
-            lang=ui_lang)
-    elif ocs_text:
-        # Always its own line — the address other agents copy, not branch info.
-        out = out + "\n" + (_ocs_segment(ocs_text, theme) if use_color
-                            else f"ocs {ocs_text}")
-        out += _ocs_extras(ocs_unread, ocs_lan, theme, use_color)
+    # ocs and shikigami share one row; shikigami wraps to its own when the pane
+    # is too narrow, so its button is never the part that gets clipped.
+    aurora = fn is render_aurora
+    ocs_line = (
+        render_ocs_line_aurora(ocs_text, ocs_unread, ocs_lan, theme=theme,
+                               use_color=use_color, lang=ui_lang) if aurora
+        else _ocs_line_classic(ocs_text, ocs_unread, ocs_lan, theme, use_color))
+    oncall_line = render_shikigami_line(
+        shikigami, theme=theme, aurora=aurora, use_color=use_color,
+        lang=ui_lang, max_width=max_width) if shikigami else ""
+    if ocs_line and oncall_line:
+        sep = _QUIET_SEP if aurora else " · "
+        if use_color:
+            sep = f"{_fg(theme.edge if aurora else theme.mute)}{sep}{RESET}"
+        joined = ocs_line + sep + oncall_line
+        out += "\n" + (joined if not max_width or visible_width(joined) <= max_width
+                       else ocs_line + "\n" + oncall_line)
+    elif ocs_line or oncall_line:
+        out += "\n" + (ocs_line or oncall_line)
 
     # Dedicated egress-IP risk warning — appears only above the risk threshold
     # (ip_risk.SHOW_THRESHOLD), amber for suspicious, red for bad. May be

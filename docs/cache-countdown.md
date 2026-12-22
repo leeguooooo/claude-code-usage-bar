@@ -21,7 +21,7 @@ flowchart TD
     C --> R["remaining = TTL − age"]
     D --> R
     R -->|"&gt; 0"| OK["cache 51m07s<br/>green; &lt; 1min → yellow"]
-    R -->|"&le; 0"| CO["cache COLD<br/>red"]
+    R -->|"&le; 0"| CO["cache COLD<br/>red (classic) / grey (aurora)"]
     style OK fill:#eaf6ec,stroke:#2f9e44,color:#1b5e2a
     style CO fill:#fbeceb,stroke:#e0443d,color:#8f2723
 ```

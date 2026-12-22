@@ -37,6 +37,14 @@ def _isolate_ocs(tmp_path, monkeypatch):
 
 
 @pytest.fixture(autouse=True)
+def _isolate_shikigami(tmp_path, monkeypatch):
+    """Same as ocs: never run the developer's real shikigami or touch its cache."""
+    import claude_statusbar.shikigami as shikigami
+    monkeypatch.setattr(shikigami, "_cache_root", lambda: tmp_path / "shikigami-cache")
+    monkeypatch.setattr(shikigami, "find_shikigami", lambda: None)
+
+
+@pytest.fixture(autouse=True)
 def _isolate_render_sessions(tmp_path, monkeypatch):
     """Config writes invalidate session renders; keep that off the real cache."""
     from claude_statusbar import render_thin

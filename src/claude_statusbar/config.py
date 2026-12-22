@@ -62,10 +62,14 @@ class StatusbarConfig:
     balance_bar: bool = True
     show_cache_age: bool = True
     show_project_branch: bool = True
-    # open-cross-session address (`ocs boss · claude-7d5a5d07`) so other agents
-    # can `ocs dm` this session. Auto-hides unless ocs >= 0.5.0 is installed;
-    # only ever runs `ocs whoami --json`, in the background.
+    # open-cross-session: session name, unread DMs, LAN peers in contact. Hidden
+    # when there is nothing to show or ocs >= 0.5.0 isn't installed; only ever
+    # runs the ocs CLI, in the background.
     show_ocs: bool = True
+    # shikigami on-call state with clickable open / pause / resume. Auto-hides
+    # unless shikigami is installed (macOS) and its on-call is set up; only
+    # ever runs `shikigami lark oncall bar --json`, in the background.
+    show_shikigami: bool = True
     # Working-directory segment (#30): workspace.current_dir from statusLine
     # stdin (falls back to cwd), rendered on the identity line — or its own
     # minimal line when show_project_branch is off. Opt-in: the bar is
@@ -183,6 +187,7 @@ def load_config(path: Optional[Path] = None) -> StatusbarConfig:
         show_cache_age=_to_bool(raw.get("show_cache_age", True)),
         show_project_branch=_to_bool(raw.get("show_project_branch", True)),
         show_ocs=_to_bool(raw.get("show_ocs", True)),
+        show_shikigami=_to_bool(raw.get("show_shikigami", True)),
         show_cwd=_to_bool(raw.get("show_cwd", False)),
         cwd_style=str(raw.get("cwd_style", DEFAULT_CWD_STYLE)),
         narrow_layout=str(raw.get("narrow_layout", DEFAULT_NARROW_LAYOUT)),
@@ -323,7 +328,7 @@ VALID_KEYS = {
     "style", "theme", "density", "bar_glyph", "looks_seen", "auto_compact_width",
     "show_weekly", "show_per_model", "show_language", "show_cost", "show_balance", "balance_bar",
     "show_cache_age",
-    "show_project_branch", "show_ocs",
+    "show_project_branch", "show_ocs", "show_shikigami",
     "show_cwd", "cwd_style", "narrow_layout",
     "show_todos", "show_tools", "show_tool_rollup", "show_agents",
     "show_ip_risk", "show_fp_risk",
@@ -339,7 +344,7 @@ _VALID_API_MODE = {"auto", "on", "off"}
 _BOOL_KEYS = {"show_weekly", "show_per_model", "show_language", "show_cost", "show_balance",
               "balance_bar",
               "show_cache_age",
-              "show_project_branch", "show_ocs",
+              "show_project_branch", "show_ocs", "show_shikigami",
               "show_cwd",
               "show_todos", "show_tools", "show_tool_rollup", "show_agents",
               "show_ip_risk", "show_fp_risk",

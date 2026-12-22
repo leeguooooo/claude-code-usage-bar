@@ -353,6 +353,7 @@ def test_main_checkout_label_is_worktree_in_every_language():
                              show_project_branch=True, identity=info,
                              ui_lang=lang, msgs_pct=10, weekly_pct=5,
                              reset_5h="1h", reset_7d="1d", model="Sonnet")
-                assert f"{label} (🌳3)" in out
+                # aurora leaves the count out: nothing to act on from here
+                assert (f"{label} (🌳3)" in out) is (style == "classic")
                 assert "feature-x" in out
                 assert "trunk" not in out

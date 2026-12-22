@@ -18,6 +18,7 @@ Persisted to `~/.claude/claude-statusbar.json`:
   "show_cache_age": true,
   "show_project_branch": true,
   "show_ocs": true,
+  "show_shikigami": true,
   "show_todos": true,
   "show_tools": false,
   "show_agents": false,
@@ -40,7 +41,8 @@ Persisted to `~/.claude/claude-statusbar.json`:
 | `show_cache_age` | bool, `true` | `cache 4m23s` prompt-cache countdown (TTL auto-detected 5m/1h) |
 | `show_project_branch` | bool, `true` | Second line: `⧉ worktree` (linked worktrees only) + project + branch + `●` dirty dot |
 | `show_ahead_behind` | bool, `false` | `↑2↓1` commits ahead/behind on the branch line |
-| `show_ocs` | bool, `true` | `ocs boss · claude-7d5a5d07 · ✉3 · lan win` on its own line — this session's [open-cross-session](https://github.com/leeguooooo/open-cross-session) address, unread DMs and LAN bridge state; auto-hidden unless ocs ≥ 0.5.0 is installed |
+| `show_ocs` | bool, `true` | `ocs boss · 3 unread · lan ● win` — [open-cross-session](https://github.com/leeguooooo/open-cross-session) session name, unread DMs and LAN peers in contact; hidden when there is nothing to show or ocs ≥ 0.5.0 isn't installed |
+| `show_shikigami` | bool, `true` | `shikigami ● 1 person, 2 groups · pause`, next to the ocs part — on-call state of shikigami, with clickable open / pause / resume; macOS only, hidden when idle or when its on-call isn't set up |
 | `show_todos` | bool, `true` | Activity line: in-progress todo + `done/total` |
 | `show_tools` / `show_tool_rollup` | bool, `false` | Active tool / completed-tool frequency rollup |
 | `show_projection` / `show_forecast` | bool, `true` | `→NN%` projection / `⚠ETA` at-risk warning chip |

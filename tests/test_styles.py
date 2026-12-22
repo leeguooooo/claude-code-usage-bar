@@ -216,7 +216,7 @@ def test_aurora_plain_layout():
     out = render("aurora", msgs_pct=4, weekly_pct=74, reset_5h="4h16m",
                  reset_7d="2d18h", model="Opus 5.5(70.0k/1.0M)", ctx_pct=7,
                  cache_age_text="59m12s", use_color=False)
-    assert out == ("5h ■■■■■■■■■■■■  4% ⏰4h16m │ 7d ■■■■■■■■■■■■ 74% ⏰2d18h"
+    assert out == ("5h ■■■■■■■■■■■■  4% ↻ 4h16m │ 7d ■■■■■■■■■■■■ 74% ↻ 2d18h"
                    " │ Opus 5.5 │ ctx 7%·1M │ ❄ 59m")
 
 
@@ -225,7 +225,7 @@ def test_aurora_thin_bar_glyph():
     out = render("aurora", msgs_pct=4, weekly_pct=74, reset_5h="4h16m",
                  reset_7d="2d18h", model="Opus 5.5", ctx_pct=7,
                  bar_glyph="thin", use_color=False)
-    assert out.startswith("5h ━━━━━━━━━━━━  4% ⏰4h16m │ 7d ━━━━━━━━━━━━ 74%")
+    assert out.startswith("5h ━━━━━━━━━━━━  4% ↻ 4h16m │ 7d ━━━━━━━━━━━━ 74%")
     assert "■" not in out
 
 
@@ -248,8 +248,8 @@ def test_aurora_identity_line_layout():
         info, theme=get_theme("graphite"), dirty=True, ahead=0, behind=1,
         duration_text="4m", lines_text="+244", version_text="3.47.0",
         update_text="", use_color=False)
-    assert out == "⎇ main ●↓1  ·  proj  ·  +244  ·  ⏱ 4m  ·  worktree (🌳1)"
-    # Trunk marker only with other worktrees; version only when an update waits.
+    assert out == "⎇ main ●↓1  ·  proj  ·  +244  ·  ⏱ 4m"
+    # Version only when an update waits.
     info.worktree_count = 0
     out = render_identity_line_aurora(
         info, theme=get_theme("graphite"), dirty=False, lines_text="+5 -2",
@@ -261,13 +261,51 @@ def test_aurora_ocs_line():
     from claude_statusbar.styles import render_ocs_line_aurora
     from claude_statusbar.themes import get_theme
     out = render_ocs_line_aurora(
-        "claude-b2242a10", 3,
-        {"running": True, "peers": [("win", True), ("mac", False)]},
+        "boss", 3,
+        {"running": True, "peers": ["win", "mac"]},
         theme=get_theme("graphite"), use_color=False)
-    assert out == "ocs claude-b2242a10  ·  3 unread  ·  lan ● win  ● mac"
-    zh = render_ocs_line_aurora("claude-b2242a10", 3, None,
+    assert out == "ocs boss  ·  3 unread  ·  lan ● win  ● mac"
+    zh = render_ocs_line_aurora("", 3, None,
                                 theme=get_theme("graphite"), use_color=False, lang="zh")
-    assert zh == "ocs claude-b2242a10  ·  3 条未读"
+    assert zh == "ocs 3 条未读"
+
+
+def test_untouched_limit_of_another_model_is_hidden():
+    import time
+    from claude_statusbar.styles import render
+    def line(model, pct):
+        return render("aurora", msgs_pct=10, weekly_pct=20, reset_5h="4h",
+                      reset_7d="6d", model=model, use_color=False,
+                      per_model_limits=[dict(label="Fable", percent=pct,
+                                             resets_at=time.time() + 86400)])
+    assert "Fable" not in line("Opus 5.6", 0)
+    assert "Fable" in line("Opus 5.6", 3)
+    assert "Fable" in line("Fable 5.2", 0)
+
+
+def test_aurora_cold_cache_is_grey_not_an_alarm():
+    from claude_statusbar.styles import _fg, render
+    from claude_statusbar.themes import get_theme
+    theme = get_theme("graphite")
+    out = render("aurora", msgs_pct=10, weekly_pct=20, reset_5h="4h", reset_7d="6d",
+                 model="Opus", theme=theme, cache_age_text="COLD")
+    assert f"{_fg(theme.mute)}❄ COLD" in out
+
+
+def test_aurora_identity_sheds_whole_segments_when_narrow():
+    from types import SimpleNamespace
+    from claude_statusbar.styles import render_identity_line_aurora
+    from claude_statusbar.themes import get_theme
+    info = SimpleNamespace(project_name="proj", in_git=True, branch="main",
+                           detached=False, is_worktree=False, worktree_count=3,
+                           worktree_name=None)
+    def line(width):
+        return render_identity_line_aurora(
+            info, theme=get_theme("graphite"), dirty=False, use_color=False,
+            duration_text="4m", lines_text="+244 -3", max_width=width)
+    assert line(200).endswith("⏱ 4m")
+    assert line(28) == "⎇ main  ·  proj  ·  +244 −3"
+    assert line(20) == line(5) == "⎇ main  ·  proj"
 
 
 def test_graphite_ok_is_leo_green():
