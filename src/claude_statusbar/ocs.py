@@ -1,9 +1,8 @@
 """open-cross-session (ocs) line: `ocs boss · ✉3 · lan win`.
 
-Shows the name given with `ocs rename`, the unread DM count, and the LAN peers
-in contact right now. An unnamed session's id, idle peers and a quiet bridge are
-not drawn (`ocs whoami` has the id): they never change, so they are only noise. The only interfaces we
-depend on are the ocs CLI's JSON output — ``ocs whoami --json --session <sid>``,
+Shows the one address other agents can `ocs dm` (the `ocs rename` name, else
+the session id), the unread DM count, and the LAN peers in contact right now.
+Idle peers and a quiet bridge are not drawn. The only interfaces we depend on are the ocs CLI's JSON output — ``ocs whoami --json --session <sid>``,
 ``ocs inbox --json --session <sid>`` and ``ocs lan status --json``
 — never ~/.ocs internals, whose format ocs reserves the right to change. Each
 extra part hides on its own when its command fails (older ocs, LAN never set up).
@@ -273,10 +272,10 @@ def _refresh_locked(session_id: str, timeout_s: float) -> None:
 
 
 def format_label(entry: Optional[dict]) -> str:
-    """The session's `ocs rename` name, "" when it has none."""
+    """The address to `ocs dm`: the `ocs rename` name, else the session id."""
     if not isinstance(entry, dict) or not entry.get("ok"):
         return ""
-    return _clean(entry.get("name")) or ""
+    return _clean(entry.get("name")) or _clean(entry.get("id")) or ""
 
 
 def format_unread(entry: Optional[dict]) -> Optional[int]:

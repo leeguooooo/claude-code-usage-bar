@@ -76,7 +76,7 @@ def test_parse_whoami_rejects(stdout):
 
 def test_format_label():
     assert ocs.format_label({"ok": True, "id": "claude-1", "name": "boss"}) == "boss"
-    assert ocs.format_label({"ok": True, "id": "claude-1", "name": None}) == ""
+    assert ocs.format_label({"ok": True, "id": "claude-1", "name": None}) == "claude-1"
     assert ocs.format_label({"ok": False}) == ""
     assert ocs.format_label(None) == ""
 

@@ -38,7 +38,7 @@ give a short confirmation (one line, no lecture).
 | Toggle session cost display | `cs config set show_cost true\|false` |
 | Toggle prompt-cache countdown | `cs config set show_cache_age true\|false` |
 | Toggle project + branch 2nd line | `cs config set show_project_branch true\|false` (default `true`) |
-| Toggle the ocs line (`ocs boss · ✉3 · lan win`: session name, unread DMs, LAN peers in contact; hidden when there is nothing to show; the session id is in `ocs whoami`) | `cs config set show_ocs true\|false` (default `true`) |
+| Toggle the ocs line (`ocs boss · ✉3 · lan win`: session name or id, unread DMs, LAN peers in contact) | `cs config set show_ocs true\|false` (default `true`) |
 | Toggle the shikigami on-call line (state plus clickable open / pause / resume; shares the ocs row; macOS, hidden when idle or on-call is not set up) | `cs config set show_shikigami true\|false` (default `true`) |
 | Toggle todo progress (`▸ task 3/7`, 3rd line) | `cs config set show_todos true\|false` (default `true`) |
 | Toggle active-tool indicator `◐` (3rd line) | `cs config set show_tools true\|false` |

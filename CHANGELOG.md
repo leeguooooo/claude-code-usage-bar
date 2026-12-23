@@ -9,6 +9,11 @@ For a quick overview of the latest release, see the
 
 ---
 
+## v3.56.2 — 2026-12-23
+
+### Fixed
+- ocs 行重新显示会话 ID（如 `ocs claude-7d5a5d07`），3.56.0 起没起名的会话看不到自己的地址。用 `ocs rename` 起过名的只显示名字。
+
 ## v3.56.1 — 2026-12-22
 
 ### Changed
