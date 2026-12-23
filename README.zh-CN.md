@@ -1,12 +1,8 @@
-> 用 **Codex CLI**？试试姊妹项目 **[Codex Statebar](https://github.com/leeguooooo/codex-statebar)**：同款状态栏，专为 Codex 打造。
-
 <div align="center">
 
 # Claude Status Bar
 
-**一眼看清你的 Claude Code 用量。**
-5 小时 / 7 天限额进度条、重置倒计时、当前模型、上下文窗口、prompt 缓存新鲜度，
-直接显示在 Claude Code 的状态栏里。
+**在 Claude Code 终端里查看 5 小时和 7 天用量、重置时间和剩余上下文。**
 
 [![PyPI](https://img.shields.io/pypi/v/claude-statusbar.svg?color=2b7)](https://pypi.org/project/claude-statusbar/)
 [![Downloads](https://static.pepy.tech/badge/claude-statusbar/month)](https://pepy.tech/project/claude-statusbar)
@@ -15,13 +11,15 @@
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 [![GitHub stars](https://img.shields.io/github/stars/leeguooooo/claude-code-usage-bar?style=social)](https://github.com/leeguooooo/claude-code-usage-bar/stargazers)
 
-[English](README.md) · **简体中文** · [安装](docs/install.md) · [文档](#文档)
+[English](README.md) · **简体中文** · [安装](#安装) · [自定义](#自定义) · [使用文档](#文档) · [排错](docs/troubleshooting.md)
 
 ![Aurora：默认外观](docs/images/look-aurora.png)
 
 </div>
 
-Claude Code 几乎不告诉你离限额还有多远。`cs` 把要紧的数字压进终端底部一行：还剩多少、什么时候重置。
+> 用 **Codex CLI**？试试姊妹项目 **[Codex Statebar](https://github.com/leeguooooo/codex-statebar)**：同款状态栏，专为 Codex 打造。
+
+### 怎样看这两行
 
 | 行 | 内容 |
 |---|---|

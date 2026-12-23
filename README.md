@@ -1,12 +1,8 @@
-> Using **Codex CLI**? Try the sibling project **[Codex Statebar](https://github.com/leeguooooo/codex-statebar)** — the same status bar, built for Codex.
-
 <div align="center">
 
 # Claude Status Bar
 
-**Your Claude Code usage, at a glance.**
-5h / 7d rate-limit bars, reset countdowns, model, context window, and prompt-cache
-freshness — inline in Claude Code's status line.
+**Track your 5-hour and 7-day limits, reset times and context window inside Claude Code.**
 
 [![PyPI](https://img.shields.io/pypi/v/claude-statusbar.svg?color=2b7)](https://pypi.org/project/claude-statusbar/)
 [![Downloads](https://static.pepy.tech/badge/claude-statusbar/month)](https://pepy.tech/project/claude-statusbar)
@@ -15,15 +11,15 @@ freshness — inline in Claude Code's status line.
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 [![GitHub stars](https://img.shields.io/github/stars/leeguooooo/claude-code-usage-bar?style=social)](https://github.com/leeguooooo/claude-code-usage-bar/stargazers)
 
-**English** · [简体中文](README.zh-CN.md) · [Install](docs/install.md) · [Documentation](#documentation)
+**English** · [简体中文](README.zh-CN.md) · [Install](#install) · [Customize](#customize) · [Docs](#documentation) · [Troubleshooting](docs/troubleshooting.md)
 
 ![Aurora — the default look](https://raw.githubusercontent.com/leeguooooo/claude-code-usage-bar/main/docs/images/look-aurora.png)
 
 </div>
 
-Claude Code tells you almost nothing about where you stand against your rate limits.
-`cs` puts the numbers that matter on one quiet line at the bottom of your terminal:
-how much you have left, and when it resets.
+> Using **Codex CLI**? Try the sibling project **[Codex Statebar](https://github.com/leeguooooo/codex-statebar)** — the same status bar, built for Codex.
+
+### Reading the two lines
 
 | Line | Segments |
 |---|---|
