@@ -33,6 +33,7 @@ def _write_release(release_dir: Path, version: str) -> str:
     binary.write_text(
         "#!/bin/sh\n"
         f"if [ \"${{1:-}}\" = --version ]; then echo 'cs {version}'; fi\n"
+        f"[ \"${{1:-}} ${{2:-}}\" = 'daemon stop' ] && echo {version} >> \"$HOME/stops\"\n"
         "exit 0\n",
         encoding="utf-8",
     )
@@ -111,3 +112,6 @@ def test_installer_atomically_switches_onedir_and_prunes_old_version(tmp_path):
     )
     assert (install_dir / "cs").resolve() == (second_bundle / "cs").resolve()
     assert not first_bundle.exists()
+    # The daemon is stopped only after `cs` points at the new version: launchd
+    # respawns it at once, and must find the new one.
+    assert (home / "stops").read_text().split() == ["9.8.7", "9.8.8"]

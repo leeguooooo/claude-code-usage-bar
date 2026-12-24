@@ -461,8 +461,8 @@ def _daemon_alive() -> bool:
 
 
 def _daemon_started_since(t0: float) -> bool:
-    """A live daemon whose pidfile was written after t0 — i.e. one started by
-    (or after) the install, so it runs the new code."""
+    """A live daemon whose pidfile was written after t0. Not proof of new code:
+    a service manager may have respawned the old version mid-install."""
     from .daemon import pid_path
     try:
         return _daemon_alive() and pid_path().stat().st_mtime >= t0 - 1
@@ -470,10 +470,25 @@ def _daemon_started_since(t0: float) -> bool:
         return False
 
 
-def _wait_daemon(t0: float, timeout: float) -> bool:
+def _daemon_runs(version: Optional[str]) -> bool:
+    """False when the live daemon's own record names another version, or isn't
+    written yet. No record at all (daemon ≤ 3.56.2) can't be judged → True."""
+    from .daemon import read_pidfile, version_path
+    if not version:
+        return True
+    try:
+        rec = json.loads(version_path().read_text(encoding="utf-8"))
+        return rec["pid"] == read_pidfile() and rec["version"] == version
+    except FileNotFoundError:
+        return True
+    except (OSError, ValueError, KeyError, TypeError):
+        return False
+
+
+def _wait_daemon(t0: float, timeout: float, version: Optional[str] = None) -> bool:
     deadline = time.time() + timeout
     while True:
-        if _daemon_started_since(t0):
+        if _daemon_started_since(t0) and _daemon_runs(version):
             return True
         if time.time() >= deadline:
             return False
@@ -489,6 +504,8 @@ def _restart_daemon_only() -> Tuple[bool, str]:
     entry = path_entrypoint()
     cmd = [str(entry) if entry else "cs", "daemon", "start"]
     try:
+        if _daemon_alive():  # old code still running: `start` would leave it be
+            subprocess.run([*cmd[:-1], "stop"], capture_output=True, timeout=20)
         r = subprocess.run(cmd, capture_output=True, text=True, timeout=20)
     except (subprocess.TimeoutExpired, OSError) as e:
         return False, f"`cs daemon start` failed: {e}"
@@ -501,22 +518,23 @@ def settle_daemon(t0: float, needed: bool) -> Tuple[str, str]:
     """After an install that landed: confirm the daemon came back on the new
     code, retrying only the restart. → (state, detail) with state one of
     restarted | not_running | restart_failed; recorded for `cs doctor`."""
+    version = installed_version_on_path()
     if not needed:
         state, detail = "not_running", ""
-    elif _wait_daemon(t0, _RESTART_WAIT_S):
+    elif _wait_daemon(t0, _RESTART_WAIT_S, version):
         state, detail = "restarted", ""
     else:
-        state, detail = "restart_failed", "daemon did not come back after the install"
+        state, detail = "restart_failed", "daemon did not come back on the new version"
         for attempt in range(1, _RESTART_RETRIES + 1):
             ok, msg = _restart_daemon_only()
-            if _wait_daemon(t0, _RESTART_WAIT_S):
+            if _wait_daemon(t0, _RESTART_WAIT_S, version):
                 state, detail = "restarted", f"after {attempt} restart retr{'y' if attempt == 1 else 'ies'}"
                 break
             detail = msg if not ok else "restart reported ok but no new daemon appeared"
     try:
         from .cache import atomic_write_text
         atomic_write_text(UPGRADE_STATUS, json.dumps({
-            "version": installed_version_on_path() or "", "ts": time.time(),
+            "version": version or "", "ts": time.time(),
             "daemon": state, "detail": detail}))
     except Exception:
         pass

@@ -57,6 +57,7 @@ def _cache_dir() -> Path:
 
 
 def pid_path() -> Path: return _cache_dir() / "daemon.pid"
+def version_path() -> Path: return _cache_dir() / "daemon.version.json"
 def log_path() -> Path: return _cache_dir() / "daemon.log"
 # Windows-only lock sentinel — msvcrt byte locks are mandatory, so the lock
 # lives on this file and daemon.pid stays readable by stop/status.
@@ -741,6 +742,18 @@ def _log(msg: str) -> None:
 _DAEMON_STARTED_AT: float = 0.0
 
 
+def _record_version() -> None:
+    """Say which version this process runs, so an upgrade can tell a daemon on
+    the new code from an old one that was merely respawned."""
+    try:
+        from . import __version__
+        from .cache import atomic_write_text
+        atomic_write_text(version_path(), json.dumps(
+            {"pid": os.getpid(), "version": __version__}))
+    except Exception:
+        pass
+
+
 def run_forever(render_interval: float = DEFAULT_RENDER_INTERVAL) -> int:
     """Block in the render loop until SIGTERM/SIGINT.
 
@@ -767,6 +780,7 @@ def run_forever(render_interval: float = DEFAULT_RENDER_INTERVAL) -> int:
         # long as a lazy-spawned daemon held the pidfile.
         return 0
 
+    _record_version()
     signal.signal(signal.SIGTERM, _shutdown)
     signal.signal(signal.SIGINT, _shutdown)
 

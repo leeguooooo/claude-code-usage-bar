@@ -12,6 +12,8 @@ def env(tmp_path, monkeypatch):
     monkeypatch.setattr(updater, "UPGRADE_STATUS", tmp_path / "upgrade_status.json")
     monkeypatch.setattr(updater, "_RESTART_WAIT_S", 0)
     monkeypatch.setattr(updater, "installed_version_on_path", lambda: "9.9.9")
+    from claude_statusbar import daemon
+    monkeypatch.setattr(daemon, "_cache_dir", lambda: tmp_path)
     calls = {"restart": 0}
 
     def restart():
@@ -84,3 +86,48 @@ def test_cs_upgrade_reports_installed_but_restart_failed(env, monkeypatch):
     assert ok is False
     assert msg.startswith("Installed v9.9.9, but the background daemon did not restart")
     assert "without reinstalling" in msg and "cs daemon install" in msg
+
+
+def _record(tmp_path, pid, version):
+    (tmp_path / "daemon.pid").write_text(str(pid))
+    (tmp_path / "daemon.version.json").write_text(
+        json.dumps({"pid": pid, "version": version}))
+
+
+def test_old_version_respawned_mid_install_is_restarted(env, monkeypatch):
+    # 3.56.2: launchd brought the old version back during the install, and a
+    # new start time alone was reported as "restarted on the new version".
+    tmp_path, calls = env
+    monkeypatch.setattr(updater, "_daemon_started_since", lambda t0: True)
+    _record(tmp_path, 11, "9.9.8")
+
+    def restart():
+        calls["restart"] += 1
+        _record(tmp_path, 12, "9.9.9")
+        return True, "ok"
+    monkeypatch.setattr(updater, "_restart_daemon_only", restart)
+    assert updater.settle_daemon(0, True) == ("restarted", "after 1 restart retry")
+    assert calls["restart"] == 1
+
+
+def test_daemon_stuck_on_old_version_is_a_failure(env, monkeypatch):
+    tmp_path, _ = env
+    monkeypatch.setattr(updater, "_daemon_started_since", lambda t0: True)
+    _record(tmp_path, 11, "9.9.8")
+    assert updater.settle_daemon(0, True)[0] == "restart_failed"
+
+
+def test_record_of_a_previous_daemon_does_not_count(env):
+    tmp_path, _ = env
+    _record(tmp_path, 11, "9.9.9")
+    (tmp_path / "daemon.pid").write_text("12")
+    assert updater._daemon_runs("9.9.9") is False
+
+
+def test_daemon_records_its_own_version(env):
+    import os
+    import claude_statusbar
+    from claude_statusbar import daemon
+    daemon._record_version()
+    assert json.loads(daemon.version_path().read_text()) == {
+        "pid": os.getpid(), "version": claude_statusbar.__version__}

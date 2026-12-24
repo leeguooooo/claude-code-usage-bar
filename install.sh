@@ -176,8 +176,10 @@ verify_apple_signature() {
 }
 
 # ---------------------------------------------------------------------------
-# stop_old_daemon — stop the legacy onefile daemon before replacing the
-# launcher. Its `_MEI*` directory can be hours old while still in active use,
+# stop_old_daemon — stop the running daemon and HUD. Call it only once `cs`
+# points at the new version: launchd / systemd respawn the daemon right away, so
+# stopping first brings the old version back up, and it then stays (3.56.2).
+# A legacy onefile daemon's `_MEI*` directory can be hours old while still in active use,
 # so age alone is never a safe cleanup criterion.
 # ---------------------------------------------------------------------------
 stop_old_daemon() {
@@ -231,8 +233,6 @@ install_onedir_bundle() {
     fi
     INSTALL_STAGE=""
 
-    stop_old_daemon
-
     # `current` must remain a symlink owned by this installer. Refuse to move a
     # real directory out of the way: it may contain user data from a custom
     # CS_BUNDLE_ROOT.
@@ -251,6 +251,8 @@ install_onedir_bundle() {
     replace_path_atomically "$next_link" "$INSTALL_DIR/cs"
     ln -sfn "$INSTALL_DIR/cs" "$INSTALL_DIR/claude-statusbar"
     ln -sfn "$INSTALL_DIR/cs" "$INSTALL_DIR/cstatus"
+
+    stop_old_daemon
 
     INSTALLED_BUNDLE_DIR="$final_dir"
 }
@@ -370,12 +372,12 @@ main() {
         # they have fixed the onefile extraction problem.
         install_mode="legacy-onefile"
         bundle_dir=""
-        stop_old_daemon
         mkdir -p "$INSTALL_DIR"
         rm -f "$INSTALL_DIR/cs"
         install -m 0755 "$tmp/cs" "$INSTALL_DIR/cs"
         ln -sfn "$INSTALL_DIR/cs" "$INSTALL_DIR/claude-statusbar"
         ln -sfn "$INSTALL_DIR/cs" "$INSTALL_DIR/cstatus"
+        stop_old_daemon
         warn "Installed a legacy onefile asset; update again after the new onedir Release finishes building."
     else
         err "Archive did not contain a 'cs' bundle."
