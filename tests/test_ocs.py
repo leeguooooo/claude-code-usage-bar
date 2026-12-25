@@ -437,3 +437,21 @@ def test_parse_bar_drops_unsafe_and_incomplete_sessions():
     assert out == {"lan": None, "sessions": {
         SIDS[0]: {"id": "raw name", "name": None, "unread": None},
         SIDS[1]: {"id": "claude-1", "name": "n", "unread": None}}}
+
+
+def test_one_failing_exit_does_not_mean_bar_is_unsupported(home):
+    _fake_ocs(home, json.dumps({"id": "x", "name": "per-session"}), bar=_bar((SID, "boss", 3)))
+    ocs.collect(SID)
+    _fake_ocs(home, json.dumps({"id": "x", "name": "per-session"}), bar=("boom", 1))
+    same = ocs._signature(ocs.find_ocs())  # the binary that just answered
+    _age_bar(31, exe=same)
+    ocs.collect(SID)
+    assert ocs.ocs_label(SID, spawn=False) == "boss"
+    assert ocs.ocs_status(SID)["unread"] == 3
+    assert _calls(home) == ["bar", "bar"]
+    # Still failing once that answer is too old: ask per session.
+    bar = ocs.read_bar(ocs.find_ocs())
+    _age_bar(ocs.KEEP_LAST_S, good_ts=bar["good_ts"] - ocs.KEEP_LAST_S)
+    ocs.collect(SID)
+    assert ocs.ocs_label(SID, spawn=False) == "per-session"
+    assert _calls(home) == ["bar", "bar", "bar", "whoami", "inbox", "lan"]

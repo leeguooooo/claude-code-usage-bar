@@ -9,6 +9,11 @@ For a quick overview of the latest release, see the
 
 ---
 
+## Unreleased
+
+### Fixed
+- `ocs bar` 偶尔报错退出时，状态栏沿用上次结果，不再退回逐个会话问 10 分钟。连续失败满 2 分钟才退回。
+
 ## v3.56.5 — 2026-12-26
 
 ### Changed
