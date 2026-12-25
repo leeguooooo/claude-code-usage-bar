@@ -187,6 +187,7 @@ def _updates(monkeypatch, tmp_path):
     import time
     from claude_statusbar import config, updater
     monkeypatch.delenv("CLAUDE_STATUSBAR_NO_UPDATE", raising=False)
+    monkeypatch.delenv("USE_NO_AUTOUPDATE", raising=False)
     monkeypatch.setattr(config, "load_config", lambda: config.StatusbarConfig())
     monkeypatch.setattr(updater, "is_shadow_install", lambda: False)
     monkeypatch.setattr(updater, "_windows_in_place", lambda: False)
@@ -257,6 +258,9 @@ def test_doctor_reports_auto_upgrade_off(capsys, _isolated, _updates, monkeypatc
     monkeypatch.setattr(config, "load_config", lambda: config.StatusbarConfig(auto_upgrade=False))
     doctor.run()
     assert "off (config auto_upgrade=false)" in capsys.readouterr().out
+    monkeypatch.setenv("USE_NO_AUTOUPDATE", "1")
+    doctor.run()
+    assert "off (USE_NO_AUTOUPDATE)" in capsys.readouterr().out
     monkeypatch.setenv("CLAUDE_STATUSBAR_NO_UPDATE", "1")
     doctor.run()
     assert "off (CLAUDE_STATUSBAR_NO_UPDATE)" in capsys.readouterr().out

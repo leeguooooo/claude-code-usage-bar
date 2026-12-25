@@ -92,8 +92,9 @@ def test_concurrent_sessions_only_one_checks(isolated_cache, monkeypatch):
     assert counter[0] == 1
 
 
-def test_opt_out_via_env_var(isolated_cache, monkeypatch):
-    monkeypatch.setenv("CLAUDE_STATUSBAR_NO_UPDATE", "1")
+@pytest.mark.parametrize("name", ["CLAUDE_STATUSBAR_NO_UPDATE", "USE_NO_AUTOUPDATE"])
+def test_opt_out_via_env_var(isolated_cache, monkeypatch, name):
+    monkeypatch.setenv(name, "1")
     called = []
     import claude_statusbar.updater as updater
     monkeypatch.setattr(updater, "spawn_background_upgrade_check",
