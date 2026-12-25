@@ -62,7 +62,7 @@ jobs:
           # GitHub-hosted runners are unused: Linux installs fall back to pip
           # in install.sh. Re-add {os: ubuntu-22.04, asset:
           # cs-linux-x86_64.tar.gz} with a real x86 Linux runner.
-          - os: ${{ github.repository_owner == 'leeguooooo' && fromJSON('["self-hosted","build"]') || 'macos-14' }}
+          - os: ${{ github.repository_owner == 'leeguooooo' && fromJSON('["self-hosted","build"]') || 'macos-15' }}
             asset: cs-darwin-arm64.tar.gz
             extra_assets: cs-darwin-arm64.dmg*
         # Intel macOS (macos-13) is intentionally omitted: GitHub-hosted Intel
