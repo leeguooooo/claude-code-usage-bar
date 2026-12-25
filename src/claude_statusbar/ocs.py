@@ -385,6 +385,9 @@ def _ask_bar(exe: str, previous: Optional[dict], wanted: set) -> dict:
         return entry  # killed
     parsed = parse_bar(proc.stdout) if proc.returncode == 0 else None
     if parsed is None:
+        if (previous is not None and previous.get("exe") == entry["exe"]
+                and _recent(entry["good_ts"])):
+            return entry  # this very binary answered a moment ago: it has `bar`
         entry.update(state="unsupported", good_ts=None, sessions={}, lan=None, misses=[])
         return entry
     misses = [sid for sid in dict.fromkeys([*entry["misses"], *sorted(wanted)])
@@ -393,13 +396,16 @@ def _ask_bar(exe: str, previous: Optional[dict], wanted: set) -> dict:
     return entry
 
 
+def _recent(good_ts) -> bool:
+    """Whether the last good answer may still stand in for a failed one."""
+    return (isinstance(good_ts, (int, float))
+            and 0 <= time.time() - good_ts < KEEP_LAST_S)
+
+
 def _bar_entry(bar: dict, session_id: str) -> Optional[dict]:
     """This session's part of the shared answer, shaped like a per-session cache entry."""
-    if bar.get("state") != "ok":
-        good_ts = bar.get("good_ts")
-        if (not isinstance(good_ts, (int, float))
-                or not 0 <= time.time() - good_ts < KEEP_LAST_S):
-            return None
+    if bar.get("state") != "ok" and not _recent(bar.get("good_ts")):
+        return None
     session = bar["sessions"].get(session_id)
     if not isinstance(session, dict):
         return None
