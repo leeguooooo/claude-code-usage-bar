@@ -9,6 +9,11 @@ For a quick overview of the latest release, see the
 
 ---
 
+## v3.56.4 — 2026-12-26
+
+### Added
+- 设置 `USE_NO_AUTOUPDATE=1` 也会关掉自动更新检查，和其他 `*-use` 工具用同一个开关。
+
 ## v3.56.3 — 2026-12-24
 
 ### Fixed
