@@ -18,16 +18,17 @@ _REAL_FIND_OCS = ocs.find_ocs  # conftest stubs it per test
 
 @pytest.fixture
 def home(tmp_path, monkeypatch):
+    monkeypatch.setattr(ocs, "_wanted", set())
     monkeypatch.setenv("HOME", str(tmp_path))
     monkeypatch.setenv("PATH", str(tmp_path / "bin"))
     monkeypatch.setattr(ocs, "find_ocs", _REAL_FIND_OCS)
     return tmp_path
 
 
-def _fake_ocs(home, payload, code=0, inbox=None, lan=None):
+def _fake_ocs(home, payload="", code=0, inbox=None, lan=None, bar=None, sleep=0):
     """Install a fake `ocs` on PATH: `whoami` prints payload and exits code;
-    `inbox` / `lan status` answer with the given (payload, code) pairs, or
-    fail like an ocs that lacks them when None."""
+    `inbox` / `lan status` / `bar` answer with the given (payload, code) pairs,
+    or fail like an ocs that lacks them when None. `_calls` lists what ran."""
     bindir = home / "bin"
     bindir.mkdir(exist_ok=True)
     p = bindir / "ocs"
@@ -37,16 +38,43 @@ def _fake_ocs(home, payload, code=0, inbox=None, lan=None):
                   ["inbox", "--json", "--session"]),
         "lan": (*(lan or ("ocs: unknown command", 1)),
                 ["lan", "status", "--json"]),
+        "bar": (*(bar or ("ocs: unknown command: bar", 1)), ["bar", "--json"]),
     }
     p.write_text(
         f"#!{sys.executable}\n"
-        "import sys\n"
+        "import sys, time\n"
+        f"open({str(home / 'calls')!r}, 'a').write(sys.argv[1] + '\\n')\n"
+        f"time.sleep({sleep})\n"
         f"out, code, argv = {replies!r}[sys.argv[1]]\n"
         "assert sys.argv[1:1 + len(argv)] == argv, sys.argv\n"
         "sys.stdout.write(out)\n"
         "sys.exit(code)\n")
     p.chmod(p.stat().st_mode | stat.S_IXUSR)
     return p
+
+
+def _calls(home):
+    try:
+        return (home / "calls").read_text().split()
+    except OSError:
+        return []
+
+
+def _bar(*sessions, lan=None):
+    return (json.dumps({"v": 1, "lan": lan, "sessions": [
+        {"session_id": sid, "id": "claude-" + sid[:8], "name": name, "session": "x", "unread": unread}
+        for sid, name, unread in sessions]}), 0)
+
+
+def _age_bar(seconds, **changes):
+    """Pretend the shared answer was asked for `seconds` earlier."""
+    exe = ocs.find_ocs()
+    bar = ocs.read_bar(exe)
+    bar["ts"] -= seconds
+    if bar["good_ts"]:
+        bar["good_ts"] -= seconds
+    bar.update(changes)
+    ocs._write_json(ocs._bar_path(exe), bar)
 
 
 @pytest.mark.parametrize("payload,expected", [
@@ -109,7 +137,7 @@ def test_find_ocs_windows_exe(home, monkeypatch, where):
 
 def test_hidden_without_ocs_and_no_spawn(home, monkeypatch):
     calls = []
-    monkeypatch.setattr(ocs, "mark_inflight", lambda sid: calls.append(sid))
+    monkeypatch.setattr(ocs, "_spawn", lambda *a: calls.append(a))
     assert ocs.ocs_label(SID) == ""
     assert calls == []
 
@@ -131,6 +159,7 @@ def test_old_ocs_exit_1_hides(home):
 
 def test_stale_cache_serves_last_label_and_spawns(home, monkeypatch):
     _fake_ocs(home, "{}")
+    ocs.collect(SID)  # this ocs has no `bar`
     ocs.write_cache_atomic(SID, {"ts": time.time() - 999, "ok": True,
                                  "id": "claude-7d5a5d07", "name": "old"})
     spawned = []
@@ -152,7 +181,11 @@ def test_daemon_path_uses_refresh_pool(home, monkeypatch):
     monkeypatch.setattr(refresh_pool, "submit",
                         lambda key, fn, *a: submitted.append(key))
     assert ocs.ocs_label(SID) == ""
-    assert submitted == [("ocs", SID)]
+    assert submitted == [("ocs", "bar", None)]
+    ocs.collect(SID)  # this ocs has no `bar`: ask per session
+    ocs.write_cache_atomic(SID, {"ts": 0, "ok": False})
+    assert ocs.ocs_label(SID) == ""
+    assert submitted[1:] == [("ocs", SID)]
 
 
 @pytest.mark.parametrize("sid", ["", "-rf", "a b", "x" * 200])
@@ -277,3 +310,130 @@ def test_unnamed_session_shows_only_what_matters(style):
     assert "ocs" not in render(style, **kw)
     assert render(style, ocs_unread=2, **kw).split("\n")[-1] in (
         "ocs 2 unread", "ocs ✉2")
+
+
+# --- `ocs bar`: one question for the whole machine -------------------------
+
+SIDS = [f"{i:08x}-0000-4000-8000-000000000000" for i in range(30)]
+
+
+@pytest.fixture
+def pool(monkeypatch):
+    """Daemon mode with a pool that runs its jobs when told to."""
+    from claude_statusbar import identity, refresh_pool
+    monkeypatch.setattr(identity, "_BACKGROUND_COLLECTORS", True)
+    jobs = {}
+    monkeypatch.setattr(refresh_pool, "submit",
+                        lambda key, fn, *a: jobs.setdefault(key, (fn, a)))
+
+    def run():
+        todo = list(jobs.values())
+        jobs.clear()
+        for fn, args in todo:
+            fn(*args)
+        return len(todo)
+    return run
+
+
+def test_bar_shows_the_same_as_the_three_commands(home):
+    peers = [("win", _iso(60)), ("nas", _iso(86400))]
+    _fake_ocs(home, json.dumps({"id": "claude-" + SID[:8], "name": "boss"}),
+              inbox=(INBOX, 0), lan=(_lan(peers=peers), 0))
+    ocs.collect(SID)
+    old = ocs.ocs_label(SID, spawn=False), ocs.ocs_status(SID)
+    assert old == ("boss", {"unread": 3, "lan": {"running": True, "peers": ["win"], "more": 0}})
+    assert _calls(home) == ["bar", "whoami", "inbox", "lan"]
+
+    (home / "calls").unlink()
+    _fake_ocs(home, bar=_bar((SID, "boss", 3), lan=json.loads(_lan(peers=peers))))
+    ocs.collect(SID)  # a changed binary is asked again at once
+    assert (ocs.ocs_label(SID, spawn=False), ocs.ocs_status(SID)) == old
+    assert _calls(home) == ["bar"]
+
+
+def test_thirty_new_sessions_ask_once(home, pool):
+    _fake_ocs(home, bar=_bar(*[(sid, None, 1) for sid in SIDS]))
+    for sid in SIDS:
+        assert ocs.ocs_label(sid) == ""
+    assert pool() == 1
+    for sid in SIDS:
+        assert ocs.ocs_label(sid) == "claude-" + sid[:8]
+        assert ocs.ocs_status(sid)["unread"] == 1
+    assert pool() == 0
+    assert _calls(home) == ["bar"]
+
+
+def test_two_processes_share_one_question(home):
+    import subprocess
+    _fake_ocs(home, bar=_bar((SIDS[0], "a", 0), (SIDS[1], "b", 0)), sleep=0.5)
+    procs = [subprocess.Popen([sys.executable, "-m", "claude_statusbar.ocs", sid])
+             for sid in SIDS[:2] * 3]
+    assert [p.wait(30) for p in procs] == [0] * 6
+    assert _calls(home) == ["bar"]
+
+
+def test_new_session_is_asked_for_early_and_unknown_ones_only_once(home, pool):
+    _fake_ocs(home, bar=_bar((SIDS[0], "a", 0)))
+    ocs.collect(SIDS[0])
+    # Within the gap nothing is asked; after it, one question for all of them.
+    ocs.ocs_label(SIDS[1])
+    assert pool() == 0
+    _fake_ocs(home, bar=_bar((SIDS[0], "a", 0), (SIDS[1], "b", 2)))
+    _age_bar(4, exe=ocs._signature(ocs.find_ocs()))
+    for sid in SIDS[1:5]:
+        ocs.ocs_label(sid)
+    assert pool() == 1
+    assert ocs.ocs_label(SIDS[1]) == "b"
+    assert _calls(home) == ["bar", "bar"]
+    # 2..4 are not Claude sessions ocs knows: wait for the regular refresh.
+    _age_bar(4)
+    for sid in SIDS[1:5]:
+        ocs.ocs_label(sid)
+    assert pool() == 0
+    _age_bar(30)
+    ocs.ocs_label(SIDS[2])
+    assert pool() == 1
+    assert _calls(home) == ["bar"] * 3
+
+
+def test_failing_bar_keeps_the_last_answer_for_two_minutes(home, monkeypatch):
+    lan = {"running": True, "peers": [{"label": "win", "last_seen": _iso(-60)}]}
+    _fake_ocs(home, bar=_bar((SID, "boss", 3), lan=lan))
+    ocs.collect(SID)
+    monkeypatch.setattr(ocs, "BAR_TIMEOUT_S", 0.2)
+    _fake_ocs(home, bar=_bar((SID, "boss", 3)), sleep=5)
+    ocs.collect(SID)
+    assert ocs.read_bar(ocs.find_ocs())["state"] == "failed"
+    assert ocs.ocs_label(SID, spawn=False) == "boss"
+    assert ocs.ocs_status(SID)["unread"] == 3
+    _age_bar(121)
+    assert ocs.ocs_label(SID, spawn=False) == ""
+    assert ocs.ocs_status(SID) == {"unread": None, "lan": None}
+
+
+def test_ocs_without_bar_is_not_asked_for_it_again_soon(home):
+    _fake_ocs(home, json.dumps({"id": "claude-7d5a5d07", "name": "boss"}))
+    ocs.collect(SID)
+    ocs.write_cache_atomic(SID, {"ts": 0, "ok": False})
+    ocs.collect(SID)
+    assert _calls(home) == ["bar"] + ["whoami", "inbox", "lan"] * 2
+    assert ocs.ocs_label(SID, spawn=False) == "boss"
+    _age_bar(601)
+    ocs.collect(SID)
+    assert _calls(home).count("bar") == 2
+
+
+@pytest.mark.parametrize("stdout", [
+    "", "[]", "{}", json.dumps({"v": 2, "sessions": []}), json.dumps({"v": 1, "sessions": {}})])
+def test_parse_bar_rejects(stdout):
+    assert ocs.parse_bar(stdout) is None
+
+
+def test_parse_bar_drops_unsafe_and_incomplete_sessions():
+    out = ocs.parse_bar(json.dumps({"v": 1, "lan": "?", "sessions": [
+        None, {"session_id": "-rf", "id": "a"}, {"session_id": SID, "id": "\x1b[31m"},
+        {"session_id": SIDS[0], "id": None, "session": "raw name", "unread": None},
+        {"session_id": SIDS[1], "id": "claude-1", "name": "n", "unread": True}]}))
+    assert out == {"lan": None, "sessions": {
+        SIDS[0]: {"id": "raw name", "name": None, "unread": None},
+        SIDS[1]: {"id": "claude-1", "name": "n", "unread": None}}}

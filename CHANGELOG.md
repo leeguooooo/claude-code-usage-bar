@@ -9,6 +9,11 @@ For a quick overview of the latest release, see the
 
 ---
 
+## Unreleased
+
+### Changed
+- 状态栏少用很多 CPU：ocs 支持 `ocs bar` 时，全机每 30 秒只问一次，所有会话和渲染进程共用这份结果，不再每个会话各跑三条命令。显示内容不变；旧版 ocs 照旧逐个会话问。
+
 ## v3.56.4 — 2026-12-26
 
 ### Added
