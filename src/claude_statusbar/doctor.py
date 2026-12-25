@@ -238,6 +238,8 @@ def run() -> int:
         from .updater import _windows_in_place, is_shadow_install
         if os.environ.get("CLAUDE_STATUSBAR_NO_UPDATE", "").lower() in ("1", "true", "yes"):
             auto = ("off (CLAUDE_STATUSBAR_NO_UPDATE)", True)
+        elif os.environ.get("USE_NO_AUTOUPDATE"):
+            auto = ("off (USE_NO_AUTOUPDATE)", True)
         elif not load_config().auto_upgrade:
             auto = ("off (config auto_upgrade=false)", True)
         elif is_shadow_install():

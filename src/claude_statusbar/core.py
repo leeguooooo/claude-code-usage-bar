@@ -670,7 +670,7 @@ def _maybe_ensure_statusline():
 def check_for_updates(session_id: str = ''):
     """Check for updates at most once per machine per 6 hours.
 
-    Disabled by setting env CLAUDE_STATUSBAR_NO_UPDATE=1 or
+    Disabled by setting env CLAUDE_STATUSBAR_NO_UPDATE=1 or USE_NO_AUTOUPDATE=1, or
     passing --no-auto-update on the CLI.
 
     Concurrency notes
@@ -681,7 +681,7 @@ def check_for_updates(session_id: str = ''):
     everyone else sees a fresh marker and bails before running urlopen / pip.
     """
     env_val = os.environ.get('CLAUDE_STATUSBAR_NO_UPDATE', '').lower()
-    if env_val in ('1', 'true', 'yes'):
+    if env_val in ('1', 'true', 'yes') or os.environ.get('USE_NO_AUTOUPDATE'):
         return
 
     try:
