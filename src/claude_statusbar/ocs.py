@@ -2,15 +2,21 @@
 
 Shows the one address other agents can `ocs dm` (the `ocs rename` name, else
 the session id), the unread DM count, and the LAN peers in contact right now.
-Idle peers and a quiet bridge are not drawn. The only interfaces we depend on are the ocs CLI's JSON output — ``ocs whoami --json --session <sid>``,
-``ocs inbox --json --session <sid>`` and ``ocs lan status --json``
-— never ~/.ocs internals, whose format ocs reserves the right to change. Each
-extra part hides on its own when its command fails (older ocs, LAN never set up).
+Idle peers and a quiet bridge are not drawn. The only interface we depend on is
+the ocs CLI's JSON output, never ~/.ocs internals, whose format ocs reserves the
+right to change:
 
-Render path only reads a per-session TTL cache; a stale cache kicks off a
+* ``ocs bar`` answers for every live session at once. One cache and one lock
+  serve the whole machine, so it runs once per TTL_SECONDS however many sessions
+  and render processes there are.
+* An ocs without ``bar`` is asked per session, as before: ``ocs whoami --json
+  --session <sid>``, ``ocs inbox --json --session <sid>`` and ``ocs lan status
+  --json``. Each extra part hides on its own when its command fails.
+
+Render path only reads a TTL cache; a stale cache kicks off a
 refresh (daemon: bounded thread pool; inline: detached ``-m claude_statusbar.ocs``
 subprocess), exactly like the git dirty-state refresh. The segment hides
-whenever ocs is missing, older than 0.5.0, or doesn't know the session (exit 1).
+whenever ocs is missing, older than 0.5.0, or doesn't know the session.
 
 Module top stays import-light (no subprocess / shutil) — it's imported on the
 per-second render path.
@@ -34,6 +40,17 @@ INFLIGHT_MAX_AGE_S = 30
 # A paired peer is drawn as recently seen when ocs heard from it this recently.
 PEER_RECENT_S = 10 * 60
 MAX_PEERS_SHOWN = 3
+BAR_TIMEOUT_S = 5.0
+# How long the last good `ocs bar` answer may stand in while the command fails.
+KEEP_LAST_S = 120
+# An ocs without `bar` is tried again at once when its file changes, else this often.
+BAR_RETRY_S = 10 * 60
+# A session missing from a fresh answer is asked for early, but never sooner after
+# the last question than this: sessions that show up together share one question.
+NEW_SESSION_GAP_S = 3
+MAX_MISSES = 256
+# Sessions rendered here that the shared answer doesn't know about yet.
+_wanted: set = set()
 _SID_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$")
 
 
@@ -88,7 +105,10 @@ def is_fresh(entry: Optional[dict], now: Optional[float] = None) -> bool:
 
 
 def write_cache_atomic(session_id: str, entry: dict) -> None:
-    p = cache_path_for(session_id)
+    _write_json(cache_path_for(session_id), entry)
+
+
+def _write_json(p: Path, entry: dict) -> None:
     p.parent.mkdir(parents=True, exist_ok=True)
     fd, tmp = tempfile.mkstemp(dir=str(p.parent), prefix=f".{p.name}.",
                                suffix=".tmp")
@@ -108,22 +128,6 @@ def _inflight_path(session_id: str) -> Path:
     return cache_path_for(session_id).with_suffix(".inflight")
 
 
-def is_inflight(session_id: str) -> bool:
-    try:
-        data = json.loads(_inflight_path(session_id).read_text(encoding="utf-8"))
-        ts = float(data.get("ts", 0))
-    except (OSError, json.JSONDecodeError, ValueError, TypeError, AttributeError):
-        return False
-    return (time.time() - ts) < INFLIGHT_MAX_AGE_S
-
-
-def mark_inflight(session_id: str) -> None:
-    p = _inflight_path(session_id)
-    p.parent.mkdir(parents=True, exist_ok=True)
-    p.write_text(json.dumps({"pid": os.getpid(), "ts": time.time()}),
-                 encoding="utf-8")
-
-
 def clear_inflight(session_id: str) -> None:
     try:
         _inflight_path(session_id).unlink()
@@ -132,8 +136,11 @@ def clear_inflight(session_id: str) -> None:
 
 
 def try_claim(session_id: str):
+    return _claim(cache_path_for(session_id).with_suffix(".lock"))
+
+
+def _claim(p: Path):
     """Kernel lock held through the refresh; released even if we crash."""
-    p = cache_path_for(session_id).with_suffix(".lock")
     p.parent.mkdir(parents=True, exist_ok=True)
     fh = p.open("a+b")
     try:
@@ -168,9 +175,12 @@ def parse_whoami(stdout: str) -> Optional[dict]:
     doesn't start with hex). Returns None when there's nothing addressable.
     """
     try:
-        data = json.loads(stdout)
+        return _address(json.loads(stdout))
     except (json.JSONDecodeError, ValueError):
         return None
+
+
+def _address(data) -> Optional[dict]:
     if not isinstance(data, dict):
         return None
     ident = _clean(data.get("id")) or _clean(data.get("session"))
@@ -210,9 +220,12 @@ def _iso_to_epoch(value) -> Optional[float]:
 def parse_lan_status(stdout: str) -> Optional[dict]:
     """``ocs lan status --json`` → ``{"running", "peers": [{"label","seen"}]}``."""
     try:
-        data = json.loads(stdout)
+        return _lan(json.loads(stdout))
     except (json.JSONDecodeError, ValueError):
         return None
+
+
+def _lan(data) -> Optional[dict]:
     if not isinstance(data, dict) or not isinstance(data.get("running"), bool):
         return None
     peers = []
@@ -225,6 +238,28 @@ def parse_lan_status(stdout: str) -> Optional[dict]:
             continue
         peers.append({"label": label, "seen": _iso_to_epoch(peer.get("last_seen"))})
     return {"running": data["running"], "peers": peers}
+
+
+def parse_bar(stdout: str) -> Optional[dict]:
+    """``ocs bar`` (v1) → ``{"sessions": {sid: {"id","name","unread"}}, "lan"}``."""
+    try:
+        data = json.loads(stdout)
+    except (json.JSONDecodeError, ValueError):
+        return None
+    if (not isinstance(data, dict) or data.get("v") != 1
+            or not isinstance(data.get("sessions"), list)):
+        return None
+    sessions = {}
+    for item in data["sessions"]:
+        address = _address(item)
+        sid = item.get("session_id") if address else None
+        if not isinstance(sid, str) or not _SID_RE.match(sid):
+            continue
+        n = item.get("unread")
+        if not isinstance(n, int) or isinstance(n, bool):
+            n = None
+        sessions[sid] = {**address, "unread": n}
+    return {"sessions": sessions, "lan": _lan(data.get("lan"))}
 
 
 def _run_json(exe: str, args: list, timeout_s: float, parse):
@@ -269,6 +304,129 @@ def _refresh_locked(session_id: str, timeout_s: float) -> None:
             entry["lan"] = _run_json(exe, ["lan", "status", "--json"],
                                      timeout_s, parse_lan_status)
     write_cache_atomic(session_id, entry)
+
+
+def _bar_path(exe: str) -> Path:
+    """One cache per ocs binary and data directory, shared by the whole machine."""
+    key = "\0".join([exe, os.environ.get("OCS_HOME", ""),
+                     os.environ.get("CLAUDE_CONFIG_DIR", "")])
+    return _cache_root() / f"bar-{hashlib.sha1(key.encode('utf-8')).hexdigest()[:16]}.json"
+
+
+def _signature(exe: str) -> Optional[list]:
+    try:
+        st = os.stat(exe)
+    except OSError:
+        return None
+    return [st.st_mtime_ns, st.st_size]
+
+
+def read_bar(exe: str) -> Optional[dict]:
+    try:
+        bar = json.loads(_bar_path(exe).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+    if (not isinstance(bar, dict) or not isinstance(bar.get("ts"), (int, float))
+            or not isinstance(bar.get("sessions"), dict)
+            or not isinstance(bar.get("misses"), list)):
+        return None
+    return bar
+
+
+def _bar_due(bar: Optional[dict], exe: str, wanted) -> bool:
+    """Whether ``ocs bar`` has to be asked now."""
+    if bar is None or bar.get("exe") != _signature(exe):
+        return True
+    age = time.time() - bar["ts"]
+    if bar.get("state") == "unsupported":
+        return not 0 <= age < BAR_RETRY_S
+    if not 0 <= age < TTL_SECONDS:
+        return True
+    return (bar.get("state") == "ok" and age >= NEW_SESSION_GAP_S
+            and any(sid not in bar["sessions"] and sid not in bar["misses"]
+                    for sid in wanted))
+
+
+def _refresh_bar(exe: str) -> None:
+    """Ask ``ocs bar`` for everybody, unless another process is doing or just did."""
+    path = _bar_path(exe)
+    lock = _claim(path.with_suffix(".lock"))
+    if lock is None:
+        return
+    try:
+        previous = read_bar(exe)
+        wanted = set(_wanted)
+        if _bar_due(previous, exe, wanted):
+            entry = _ask_bar(exe, previous, wanted)
+            _write_json(path, entry)
+        _wanted.difference_update(wanted)
+    finally:
+        lock.close()
+        try:
+            path.with_suffix(".inflight").unlink()
+        except OSError:
+            pass
+
+
+def _ask_bar(exe: str, previous: Optional[dict], wanted: set) -> dict:
+    import subprocess  # lazy — keep the render path import-light
+    # Both taken before asking: what changes meanwhile must read as newer.
+    entry = {"ts": time.time(), "exe": _signature(exe), "state": "failed",
+             "good_ts": None, "sessions": {}, "lan": None, "misses": []}
+    if previous is not None:
+        entry.update({k: previous.get(k) for k in ("good_ts", "sessions", "lan", "misses")})
+    try:
+        proc = subprocess.run([exe, "bar", "--json"], stdin=subprocess.DEVNULL,
+                              capture_output=True, text=True, encoding="utf-8",
+                              errors="replace", timeout=BAR_TIMEOUT_S)
+    except (OSError, ValueError, subprocess.SubprocessError):
+        return entry  # slow or not startable right now: says nothing about `bar`
+    if proc.returncode < 0:
+        return entry  # killed
+    parsed = parse_bar(proc.stdout) if proc.returncode == 0 else None
+    if parsed is None:
+        entry.update(state="unsupported", good_ts=None, sessions={}, lan=None, misses=[])
+        return entry
+    misses = [sid for sid in dict.fromkeys([*entry["misses"], *sorted(wanted)])
+              if sid not in parsed["sessions"]]
+    entry.update(state="ok", good_ts=entry["ts"], misses=misses[-MAX_MISSES:], **parsed)
+    return entry
+
+
+def _bar_entry(bar: dict, session_id: str) -> Optional[dict]:
+    """This session's part of the shared answer, shaped like a per-session cache entry."""
+    if bar.get("state") != "ok":
+        good_ts = bar.get("good_ts")
+        if (not isinstance(good_ts, (int, float))
+                or not 0 <= time.time() - good_ts < KEEP_LAST_S):
+            return None
+    session = bar["sessions"].get(session_id)
+    if not isinstance(session, dict):
+        return None
+    return {"ok": True, **session, "lan": bar.get("lan")}
+
+
+def _lookup(session_id: str, exe: str) -> tuple:
+    """(entry to draw, shared answer, ask per session?). Until this ocs has been
+    asked for ``bar``, the last per-session answer stands in."""
+    bar = read_bar(exe)
+    if bar is None or bar.get("state") == "unsupported":
+        return read_cache(session_id), bar, bar is not None and bar.get("exe") == _signature(exe)
+    return _bar_entry(bar, session_id), bar, False
+
+
+def collect(session_id: str) -> None:
+    """Refresh whatever this session's line is drawn from."""
+    exe = find_ocs()
+    if exe is None:
+        return
+    _wanted.add(session_id)
+    _refresh_bar(exe)
+    bar = read_bar(exe)
+    if bar is not None and bar.get("state") == "unsupported":
+        refresh(session_id)
+    else:
+        clear_inflight(session_id)
 
 
 def format_label(entry: Optional[dict]) -> str:
@@ -321,9 +479,10 @@ def format_lan(entry: Optional[dict], now: Optional[float] = None) -> Optional[d
 def ocs_status(session_id: str) -> dict:
     """Unread count + LAN state from the same cache ``ocs_label`` keeps fresh.
     Call after ``ocs_label``; never spawns anything itself."""
-    if not session_id or not _SID_RE.match(session_id) or find_ocs() is None:
+    exe = find_ocs() if session_id and _SID_RE.match(session_id) else None
+    if exe is None:
         return {"unread": None, "lan": None}
-    entry = read_cache(session_id)
+    entry = _lookup(session_id, exe)[0]
     return {"unread": format_unread(entry), "lan": format_lan(entry)}
 
 
@@ -336,35 +495,53 @@ def ocs_label(session_id: str, *, spawn: bool = True) -> str:
     """
     if not session_id or not _SID_RE.match(session_id):
         return ""
-    entry = read_cache(session_id)
-    if is_fresh(entry):
-        return format_label(entry)
-    if find_ocs() is None:
+    exe = find_ocs()
+    if exe is None:
         return ""
-    if spawn:
-        from . import identity as _identity
-        if _identity._BACKGROUND_COLLECTORS:
-            from .refresh_pool import submit
-            submit(("ocs", session_id), refresh, session_id)
-        elif not is_inflight(session_id):
-            mark_inflight(session_id)
-            try:
-                import subprocess  # lazy
-                subprocess.Popen(
-                    [sys.executable, "-m", "claude_statusbar.ocs", session_id],
-                    stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
-                    stderr=subprocess.DEVNULL, close_fds=True,
-                    start_new_session=True,
-                )
-            except (OSError, ValueError):
-                clear_inflight(session_id)
+    entry, bar, per_session = _lookup(session_id, exe)
+    if not spawn:
+        return format_label(entry)
+    if _bar_due(bar, exe, (session_id,)):
+        _wanted.add(session_id)
+        # The pool rests each key for 30 s; every new answer is a new key.
+        _spawn(("ocs", "bar", bar and bar["ts"]), session_id, _bar_path(exe).with_suffix(".inflight"))
+    elif per_session and not is_fresh(entry):
+        _spawn(("ocs", session_id), session_id, _inflight_path(session_id))
     return format_label(entry)
+
+
+def _spawn(key: tuple, session_id: str, marker: Path) -> None:
+    from . import identity as _identity
+    if _identity._BACKGROUND_COLLECTORS:
+        from .refresh_pool import submit
+        submit(key, collect, session_id)
+        return
+    try:
+        if 0 <= time.time() - marker.stat().st_mtime < INFLIGHT_MAX_AGE_S:
+            return
+    except OSError:
+        pass
+    try:
+        import subprocess  # lazy
+        marker.parent.mkdir(parents=True, exist_ok=True)
+        marker.touch()
+        subprocess.Popen(
+            [sys.executable, "-m", "claude_statusbar.ocs", session_id],
+            stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL, close_fds=True,
+            start_new_session=True,
+        )
+    except (OSError, ValueError):
+        try:
+            marker.unlink()
+        except OSError:
+            pass
 
 
 def main(argv) -> int:
     if len(argv) >= 2 and _SID_RE.match(argv[1]):
         try:
-            refresh(argv[1])
+            collect(argv[1])
         except Exception:
             pass
     return 0
