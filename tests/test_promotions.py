@@ -31,8 +31,8 @@ def test_local_boundaries(schedule):
     tick = timedelta(seconds=1)
     assert not promo.labels(START - tick)
     labels = promo.labels(START)
-    assert labels == promo.labels(END - tick)
-    assert labels[0] == f"2× promo {START.astimezone():%m/%d %H:%M}–{END.astimezone():%m/%d %H:%M}"
+    assert labels[0] == "🎁 2× usage · 13d 5h left"
+    assert promo.labels(END - tick)[0] == "🎁 2× usage · <1m left"
     assert not promo.labels(END)
     schedule.write_bytes(b"bad cache")
     assert promo.labels(START) == labels
@@ -50,7 +50,7 @@ def test_background_refresh_and_withdrawal(schedule, monkeypatch):
         promo.refresh()
         assert not schedule.exists()
     promo.refresh()
-    assert promo.labels(START)[0].startswith("3×")
+    assert promo.labels(START)[0].startswith("🎁 3×")
     promo.refresh()
     assert len(replies) == 1
     os.utime(schedule, (1, 1))
@@ -75,3 +75,20 @@ def test_keep_last_good(schedule, monkeypatch, reply):
     promo.refresh()
     assert schedule.read_bytes() == OFFER
     assert schedule.stat().st_mtime == 1
+
+
+@pytest.mark.parametrize("lang,wide,short", [
+    ("zh", "🎁 双倍额度 · 剩余 6天22小时", "🎁 2× 剩6天"),
+    ("en", "🎁 2× usage · 6d 22h left", "🎁 2× 6d left"),
+    ("vi", "🎁 Hạn mức ×2 · Còn 6 ngày 22 giờ", "🎁 ×2 còn 6 ngày"),
+])
+def test_localized_countdown(schedule, lang, wide, short):
+    assert promo.labels(END - timedelta(days=6, hours=22), lang) == (wide, short)
+
+
+@pytest.mark.parametrize("seconds,expected", [
+    (86400, "1天"), (86399, "23小时59分钟"), (3600, "1小时"),
+    (1800, "30分钟"), (60, "1分钟"), (59, "<1分钟"),
+])
+def test_final_day(schedule, seconds, expected):
+    assert promo.labels(END - timedelta(seconds=seconds), "zh")[0] == f"🎁 双倍额度 · 剩余 {expected}"

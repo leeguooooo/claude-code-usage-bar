@@ -55,7 +55,7 @@ cs --setup                       # 接好 statusLine 钩子，并装上 skill
 重启 Claude Code 就能看到。`cs` 每 6 小时自动升级一次；卡在老版本的话跑 `cs upgrade`，或重新执行上面的安装命令
 （[原因](docs/troubleshooting.md#stuck-on-an-old-version)）。其他安装方式见 **[安装指南](docs/install.md)**。
 
-[2026 年末双倍活动](https://support.claude.com/en/articles/19096155-holiday-2026-usage-promotion)期间，官方额度行按本地时间显示活动起止时间，窄窗口优先显示截止时间。提示只表示活动时段，账号资格以 Claude 为准。用量百分比沿用官方数据。开启自动更新时，后台每天从 GitHub 刷新[活动日历](src/claude_statusbar/promotions.json)。离线时沿用上次有效缓存，没有缓存则使用随包日历。
+[2026 年末双倍活动](https://support.claude.com/en/articles/19096155-holiday-2026-usage-promotion)期间，官方额度行显示倒计时，例如 `🎁 双倍额度 · 剩余 6天22小时`，窄窗口简写为 `🎁 2× 剩6天`。最后 24 小时显示小时和分钟，语言跟随界面设置。提示只表示活动时段，账号资格以 Claude 为准。用量百分比沿用官方数据。开启自动更新时，后台每天从 GitHub 刷新[活动日历](src/claude_statusbar/promotions.json)。离线时沿用上次有效缓存，没有缓存则使用随包日历。
 
 ## 自定义
 

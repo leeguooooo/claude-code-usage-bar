@@ -339,7 +339,7 @@ def test_aurora_projection_wins_over_forecast():
 
 @pytest.mark.parametrize("style", ["aurora", "classic"])
 def test_promo_width(style):
-    labels = ("2× promo 12/22 04:00–01/04 09:00", "2× →01/04 09:00")
+    labels = ("🎁 双倍额度 · 剩余 6天22小时", "🎁 2× 剩6天")
     opts = dict(SAMPLE, use_color=False, promo_labels=labels)
     wide = render(style, max_width=150, **opts)
     assert labels[0] in wide and "\n" not in wide

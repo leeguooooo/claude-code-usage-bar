@@ -114,11 +114,13 @@ def test_narrow_layout_stack_reaches_the_renderer(tmp_path, monkeypatch, capsys)
 
 @pytest.mark.parametrize("relay", [False, True])
 def test_promo_only_on_official_quota(tmp_path, monkeypatch, capsys, relay):
-    from claude_statusbar import promotions
+    from claude_statusbar import i18n, promotions
 
-    monkeypatch.setattr(promotions, "labels", lambda now: ("2× promo →01/04 09:00",))
+    monkeypatch.setattr(i18n, "_cached", None)
+    monkeypatch.setattr(i18n, "system_lang", lambda: "vi")
+    monkeypatch.setattr(promotions, "labels", lambda now, lang: promotions._countdown(2, 5400, lang))
     env = {"COLUMNS": "160"}
     if relay:
         env["ANTHROPIC_BASE_URL"] = "https://relay.example.com"
-    _, out = _run(tmp_path, monkeypatch, capsys, env)
-    assert ("2× promo →01/04 09:00" in out) == (not relay)
+    _, out = _run(tmp_path, monkeypatch, capsys, env, lang="auto")
+    assert ("🎁 Hạn mức ×2 · Còn 1 giờ 30 phút" in out) == (not relay)

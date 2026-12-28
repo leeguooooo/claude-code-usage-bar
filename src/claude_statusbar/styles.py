@@ -1084,7 +1084,7 @@ def is_known_style(style: str) -> bool:
 
 
 def _append_promo(out, labels, sep, width, stack, theme, use_color):
-    """Prefer an existing row. Only wrap in stack mode, never clip a date."""
+    """Prefer an existing row. Only wrap in stack mode, never clip the countdown."""
     rows = out.split("\n")
     for label in labels:
         chip = f"{_fg(theme.mute)}{label}{RESET}" if use_color else label

@@ -47,7 +47,36 @@ def _read(path: Path, mtime_ns: int) -> tuple:
         return _parse(stream.read(_LIMIT + 1))
 
 
-def labels(now: datetime) -> tuple:
+def _countdown(factor: int, seconds: float, lang: str) -> tuple:
+    days, hours, minutes = {
+        "zh": ("天", "小时", "分钟"),
+        "vi": (" ngày", " giờ", " phút"),
+    }.get(lang, ("d", "h", "m"))
+    if seconds >= 86400:
+        major, minor = divmod(int(seconds // 3600), 24)
+        first, second = days, hours
+    else:
+        major, minor = divmod(int(seconds // 60), 60)
+        first, second = hours, minutes
+
+    parts = []
+    if major:
+        parts.append(f"{major}{first}")
+    if minor:
+        parts.append(f"{minor}{second}")
+    if not parts:
+        parts.append(f"<1{minutes}")
+    full = ("" if lang == "zh" else " ").join(parts)
+    short = parts[0]
+    if lang == "zh":
+        title = "双倍额度" if factor == 2 else f"{factor}倍额度"
+        return (f"🎁 {title} · 剩余 {full}", f"🎁 {factor}× 剩{short}")
+    if lang == "vi":
+        return (f"🎁 Hạn mức ×{factor} · Còn {full}", f"🎁 ×{factor} còn {short}")
+    return (f"🎁 {factor}× usage · {full} left", f"🎁 {factor}× {short} left")
+
+
+def labels(now: datetime, lang: str = "en") -> tuple:
     """Use a validated snapshot, including an explicitly empty schedule."""
     for path in (_cache_path(), _BUNDLED):
         try:
@@ -56,10 +85,7 @@ def labels(now: datetime) -> tuple:
             continue
         for start, end, factor in windows:
             if start <= now < end:
-                left = start.astimezone().strftime("%m/%d %H:%M")
-                right = end.astimezone().strftime("%m/%d %H:%M")
-                return (f"{factor}× promo {left}–{right}", f"{factor}× promo →{right}",
-                        f"{factor}× →{right}")
+                return _countdown(factor, (end - now).total_seconds(), lang)
         break
     return ()
 

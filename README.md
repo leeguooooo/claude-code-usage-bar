@@ -56,7 +56,7 @@ Restart Claude Code and the bar appears. `cs` upgrades itself every 6 hours; if 
 an old version, run `cs upgrade` or re-run the one-liner
 ([why](docs/troubleshooting.md#stuck-on-an-old-version)). More paths in the **[install guide](docs/install.md)**.
 
-During the [2026 holiday offer](https://support.claude.com/en/articles/19096155-holiday-2026-usage-promotion), the official quota display shows the 2× promotion in local time. Narrow panes show the end time. This is a schedule, not an eligibility check. Usage percentages come directly from Claude. Automatic update checks refresh the [schedule](src/claude_statusbar/promotions.json) from GitHub daily. Offline, the bar uses the last valid download or the bundled schedule.
+During the [2026 holiday offer](https://support.claude.com/en/articles/19096155-holiday-2026-usage-promotion), the official quota display shows a countdown such as `🎁 2× usage · 6d 22h left`. It follows the UI language and switches to hours and minutes in the final 24 hours. This is a schedule, not an eligibility check. Usage percentages come directly from Claude. Automatic update checks refresh the [schedule](src/claude_statusbar/promotions.json) from GitHub daily. Offline, the bar uses the last valid download or the bundled schedule.
 
 ## Customize
 
