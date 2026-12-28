@@ -28,6 +28,7 @@ PKG = os.path.join(SRC, "claude_statusbar")
 # plus the dist metadata so `importlib.metadata.version("claude-statusbar")`
 # (updater.get_current_version) resolves the real version, not the 0.0.0 fallback.
 datas = [
+    (os.path.join(PKG, "promotions.json"), "claude_statusbar"),
     (os.path.join(PKG, "commands"), "claude_statusbar/commands"),
     (os.path.join(PKG, "skills"), "claude_statusbar/skills"),
 ]

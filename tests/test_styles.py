@@ -335,3 +335,15 @@ def test_aurora_projection_wins_over_forecast():
                  reset_7d="3d", model="Opus", forecast_5h="~8m",
                  use_color=False)
     assert "⚠~8m" in out
+
+
+@pytest.mark.parametrize("style", ["aurora", "classic"])
+def test_promo_width(style):
+    labels = ("2× promo 12/22 04:00–01/04 09:00", "2× →01/04 09:00")
+    opts = dict(SAMPLE, use_color=False, promo_labels=labels)
+    wide = render(style, max_width=150, **opts)
+    assert labels[0] in wide and "\n" not in wide
+    narrow = render(style, max_width=40, **opts)
+    assert labels[-1] in narrow
+    assert all(visible_width(row) <= 40 for row in narrow.splitlines())
+    assert "2×" not in render(style, max_width=40, narrow_layout="drop", **opts)

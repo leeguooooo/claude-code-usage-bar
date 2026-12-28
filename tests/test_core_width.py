@@ -110,3 +110,15 @@ def test_narrow_layout_stack_reaches_the_renderer(tmp_path, monkeypatch, capsys)
     assert rows[0].lstrip().startswith("5h") and "7d" not in rows[0]
     assert rows[1].lstrip().startswith("7d")
     assert all(visible_width(line) <= 36 for line in rows)
+
+
+@pytest.mark.parametrize("relay", [False, True])
+def test_promo_only_on_official_quota(tmp_path, monkeypatch, capsys, relay):
+    from claude_statusbar import promotions
+
+    monkeypatch.setattr(promotions, "labels", lambda now: ("2× promo →01/04 09:00",))
+    env = {"COLUMNS": "160"}
+    if relay:
+        env["ANTHROPIC_BASE_URL"] = "https://relay.example.com"
+    _, out = _run(tmp_path, monkeypatch, capsys, env)
+    assert ("2× promo →01/04 09:00" in out) == (not relay)

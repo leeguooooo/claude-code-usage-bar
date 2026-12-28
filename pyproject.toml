@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "claude-statusbar"
-version = "3.56.6"
+version = "3.57.0"
 authors = [
     {name = "leeguooooo", email = "leeguooooo@gmail.com"}
 ]
@@ -55,7 +55,7 @@ cs = "claude_statusbar.cli:main"
 where = ["src"]
 
 [tool.setuptools.package-data]
-claude_statusbar = ["*.py", "commands/*.md", "skills/**/*.md"]
+claude_statusbar = ["*.py", "promotions.json", "commands/*.md", "skills/**/*.md"]
 
 [tool.ruff]
 target-version = "py39"

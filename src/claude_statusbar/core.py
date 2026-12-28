@@ -1600,6 +1600,7 @@ def main(json_output: bool = False,
                     except Exception:
                         forecast_kwargs = {}
 
+                from . import promotions
                 print(_render_style(
                     chosen_style,
                     msgs_pct=msgs_pct, weekly_pct=weekly_pct,
@@ -1616,6 +1617,7 @@ def main(json_output: bool = False,
                     ctx_pct=ctx_pct,
                     shimmer_phase=shimmer_phase,
                     max_width=max_width,
+                    promo_labels=promotions.labels(datetime.now(timezone.utc)),
                     **projection_kwargs,
                     **forecast_kwargs,
                     **identity_kwargs, **cwd_kwargs, **mode_kwargs, **ip_line_kwargs, **fp_line_kwargs,

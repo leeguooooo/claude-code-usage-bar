@@ -891,6 +891,8 @@ def check_and_upgrade() -> Tuple[bool, str]:
 
 
 if __name__ == "__main__":
+    from .promotions import refresh
+    refresh()
     success, message = check_and_upgrade()
     print(message)
     sys.exit(0 if success else 1)

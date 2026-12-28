@@ -1083,6 +1083,21 @@ def is_known_style(style: str) -> bool:
     return style in RENDERERS
 
 
+def _append_promo(out, labels, sep, width, stack, theme, use_color):
+    """Prefer an existing row. Only wrap in stack mode, never clip a date."""
+    rows = out.split("\n")
+    for label in labels:
+        chip = f"{_fg(theme.mute)}{label}{RESET}" if use_color else label
+        for index, row in enumerate(rows):
+            if not width or width <= 0 or visible_width(row + sep + label) <= width:
+                rows[index] += sep + chip
+                return "\n".join(rows)
+    if stack and labels and visible_width(labels[-1]) <= width:
+        short = labels[-1]
+        return out + "\n" + (f"{_fg(theme.mute)}{short}{RESET}" if use_color else short)
+    return out
+
+
 def render(style: str, **kwargs) -> str:
     """Render with the named style. Unknown style names (including the
     capsule / hairline styles removed in 3.50.0) fall back to aurora.
@@ -1098,6 +1113,7 @@ def render(style: str, **kwargs) -> str:
     bottom line per running subagent. All extra lines are style-agnostic.
     """
     max_width = kwargs.pop("max_width", None)
+    promo_labels = kwargs.pop("promo_labels", ())
     narrow_layout = kwargs.pop("narrow_layout", "stack")
     show_pb = kwargs.pop("show_project_branch", False)
     info = kwargs.pop("identity", None)
@@ -1148,7 +1164,7 @@ def render(style: str, **kwargs) -> str:
         line = fn(**render_kwargs, **extra, _segments=parts)
         return line, parts
 
-    def compose():
+    def compose_usage():
         nonlocal stack
         line, parts = rendered_parts() if stack else (fn(**render_kwargs), [])
         if stack and not parts:
@@ -1221,6 +1237,13 @@ def render(style: str, **kwargs) -> str:
             # A separate quota row must not rearrange a fitting first line.
             scoped = '\n'.join(_align_quotas(scoped_parts, max_width))
         return line + ('\n' + scoped if scoped else '')
+
+    def compose():
+        usage = compose_usage()
+        if not promo_labels:
+            return usage
+        sep = _line_separator(fn, theme, render_kwargs.get("density", "regular"), use_color)
+        return _append_promo(usage, promo_labels, sep, max_width, stack, theme, use_color)
 
     def fits(text):
         return visible_width(text.split("\n", 1)[0]) <= max_width
