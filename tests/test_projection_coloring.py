@@ -133,3 +133,17 @@ def test_both_styles_accept_projection_kwargs():
         out = render(style, **common)
         hot = f"38;2;{THEME.s_hot[0]};{THEME.s_hot[1]};{THEME.s_hot[2]}m"
         assert hot in out  # the →96% 7d window is red in every style
+
+
+def test_chip_with_depletion_eta_is_hot():
+    # `→100%·1h12m` is the most urgent projection: red like `→96%`, not muted.
+    hot = f"\033[38;2;{THEME.s_hot[0]};{THEME.s_hot[1]};{THEME.s_hot[2]}m"
+    mute = f"\033[38;2;{THEME.mute[0]};{THEME.mute[1]};{THEME.mute[2]}m"
+    for style in ("classic", "aurora"):
+        out = render(
+            style, msgs_pct=24, weekly_pct=84, reset_5h="4h54m", reset_7d="4d18h",
+            model="Opus 4.8", theme=THEME, projection_5h="→--",
+            projection_7d="→100%·1h12m",
+        )
+        assert hot + "→100%·1h12m" in out
+        assert mute + "→--" in out
