@@ -403,10 +403,8 @@ def _projection_color(chip: str, theme):
     chip and the bar it sits next to never disagree. Below the warn line the
     chip stays muted (an unalarming projection), where the bar goes green.
     `→--` (not computable yet) is muted."""
-    body = chip.lstrip("→").rstrip("%")
-    try:
-        v = int(body)
-    except ValueError:
+    v = projection_pct(chip)
+    if v is None:
         return _fg(theme.mute)
     if v >= PROJECTION_CRITICAL_THRESHOLD:
         return _fg(theme.s_hot)
