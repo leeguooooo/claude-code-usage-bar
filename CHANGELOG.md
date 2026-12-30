@@ -9,6 +9,11 @@ For a quick overview of the latest release, see the
 
 ---
 
+## v3.57.2 — 2026-12-29
+
+### Fixed
+- 预计耗尽时间不再影响用量预测的颜色。经典和极光主题下，`→100%·1h12m` 会和其他高风险预测一样显示为红色，无法预测时的 `→--` 仍为灰色。感谢 @socaseinpoint（#94）。
+
 ## v3.57.1 — 2026-12-28
 
 ### Changed
