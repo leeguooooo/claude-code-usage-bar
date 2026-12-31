@@ -35,6 +35,8 @@ def home(tmp_path, monkeypatch):
     monkeypatch.setenv("PATH", str(tmp_path / "bin"))
     monkeypatch.setattr(sys, "platform", "darwin")
     monkeypatch.setattr(sk, "find_shikigami", _REAL_FIND)
+    # A busy CI machine may take seconds to start the fake one.
+    monkeypatch.setattr(sk, "COMMAND_TIMEOUT_S", 30)
     return tmp_path
 
 
