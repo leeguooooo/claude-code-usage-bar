@@ -838,11 +838,15 @@ def _shikigami_counts(people, groups, lang: str) -> str:
     return (" " if lang == "zh" else ", ").join(parts)
 
 
+_SHIKIGAMI_MORE = {"zh": "还有 {} 个", "vi": "còn {} nữa"}
+
+
 def render_shikigami_line(oncall: dict, *, theme: Theme, aurora: bool = True,
                           use_color: bool = True, lang: str = "en",
                           max_width: Optional[int] = None) -> str:
-    """`式神 ● 1 人 2 群 · 暂停`: the name opens the on-call page, the last word
-    pauses or resumes. In a narrow pane the detail goes before the button."""
+    """`式神 ● 小林、联调群 · 暂停`: the first word opens the on-call page, each
+    chat of this session itself, and the last word pauses or resumes. An older
+    shikigami only counts. In a narrow pane the detail goes before the button."""
     from ._display import hyperlink
     text = _SHIKIGAMI_TEXT.get(lang, _SHIKIGAMI_TEXT["en"])
     if aurora:
@@ -857,12 +861,22 @@ def render_shikigami_line(oncall: dict, *, theme: Theme, aurora: bool = True,
 
     state = oncall["state"]
     dot = {"on": soft(theme.s_ok), "paused": soft(theme.s_warn),
-           "down": soft(theme.s_hot)}[state]
+           "down": soft(theme.s_hot)}.get(state, DIM)
     name = c(INK, text["name"])
     if use_color:
         name = hyperlink(name, oncall.get("open"))
     head = f"{name} {c(dot, '●')}"
-    if state != "on":
+    held = oncall.get("chats") if state in ("on", "idle") else None
+
+    def chats(shown):
+        parts = [hyperlink(c(INK, x["name"]), x["open"]) if use_color else x["name"]
+                 for x in held["list"][:shown]]
+        more = held["more"] + len(held["list"]) - shown
+        if more:
+            parts.append(c(DIM, _SHIKIGAMI_MORE.get(lang, "{} more").format(more)))
+        return c(DIM, "、" if lang == "zh" else ", ").join(parts)
+
+    if state in ("paused", "down"):
         detail = text[state]
     elif oncall.get("all"):
         detail = text["all"]
@@ -874,6 +888,13 @@ def render_shikigami_line(oncall: dict, *, theme: Theme, aurora: bool = True,
         action = text["resume" if state == "paused" else "pause"]
         button = (c(EDGE if aurora else DIM, _QUIET_SEP if aurora else " · ")
                   + hyperlink(c(INK, action), oncall["toggle"]))
+    if held:
+        # Fewer names rather than none where there is little room.
+        for shown in range(len(held["list"]), 0, -1):
+            line = head + " " + chats(shown) + button
+            if not max_width or visible_width(line) <= max_width:
+                return line
+        return head + button
     line = head + (" " + c(DIM, detail) if detail else "") + button
     if button and max_width and visible_width(line) > max_width:
         line = head + button

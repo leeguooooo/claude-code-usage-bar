@@ -19,6 +19,8 @@ TOKEN = "Ab_-" * 8
 OPEN = "shikigami://oncall/open"
 PAUSE = f"shikigami://oncall/pause?t={TOKEN}"
 RESUME = f"shikigami://oncall/resume?t={TOKEN}"
+CHAT = f"shikigami://oncall/chat?t={TOKEN}"
+SID = "1a2b3c4d-0000-4000-8000-000000000000"
 
 
 def _bar(state="on", **kw):
@@ -40,7 +42,7 @@ def _install(home, payload, code=0, sleep=0):
     p = home / ".local" / "bin" / "shikigami"
     p.parent.mkdir(parents=True, exist_ok=True)
     p.write_text(f"#!{sys.executable}\nimport sys, time\n"
-                 "assert sys.argv[1:] == ['lark', 'oncall', 'bar', '--json']\n"
+                 "assert sys.argv[1:] == ['lark', 'oncall', 'bar', 'chats', '--json']\n"
                  f"time.sleep({sleep})\nprint({json.dumps(payload)!r})\nsys.exit({code})\n")
     p.chmod(0o755)
 
@@ -58,7 +60,8 @@ def _touch_dirty(offset=0.0):
 
 
 @pytest.mark.parametrize("url,ok", [
-    (OPEN, True), (PAUSE, True), (RESUME, True),
+    (OPEN, True), (PAUSE, True), (RESUME, True), (CHAT, True),
+    ("shikigami://oncall/chat?id=oc_1", False),
     ("shikigami://oncall/open?x=1", False),
     ("shikigami://oncall/pause", False),
     ("shikigami://oncall/pause?t=short", False),
@@ -197,6 +200,64 @@ def test_links_and_plain_text():
 def test_narrow_pane_drops_detail_before_button():
     line = render_shikigami_line(_bar(), theme=THEME, lang="zh", max_width=18)
     assert _strip(line) == "式神 ●  ·  暂停" and visible_width(line) <= 18
+
+
+def _held(*names, more=0):
+    return {"list": [{"name": n, "open": CHAT} for n in names], "more": more}
+
+
+def test_a_session_sees_its_own_chats_and_no_counts(home):
+    _install(home, _bar(chats={"claude-1a2b3c4d": _held("小林", "联调群"),
+                               "claude-99999999": _held("别人的群")}))
+    sk.refresh()
+    own = sk.oncall_status(SID)
+    line = render_shikigami_line(own, theme=THEME, lang="zh")
+    assert _strip(line) == "式神 ● 小林、联调群  ·  暂停"
+    assert line.count(f"]8;;{CHAT}\x07") == 2
+    assert "别人的群" not in json.dumps(own, ensure_ascii=False)
+    other = sk.oncall_status("77777777-0000-4000-8000-000000000000")
+    assert _strip(render_shikigami_line(other, theme=THEME, lang="zh")) == "式神 ●  ·  暂停"
+
+
+def test_a_shikigami_that_only_counts_still_works(home):
+    _install(home, _bar())
+    sk.refresh()
+    line = render_shikigami_line(sk.oncall_status(SID), theme=THEME, lang="zh")
+    assert _strip(line) == "式神 ● 1 人 2 群  ·  暂停"
+
+
+def test_idle_shows_only_to_the_session_with_a_chat(home):
+    _install(home, _bar("idle", chats={"claude-1a2b3c4d": _held("Mina")}))
+    sk.refresh()
+    assert sk.oncall_status() is None
+    line = render_shikigami_line(sk.oncall_status(SID), theme=THEME, lang="en")
+    assert _strip(line) == "shikigami ● Mina"
+
+
+def test_a_chat_name_cannot_steer_the_terminal():
+    chats = sk.parse_bar(json.dumps(_bar(chats={
+        "claude-1a2b3c4d": {"list": [
+            {"name": "a\x1b]8;;https://x\x07b\n" + chr(0x202E) + "c", "open": "https://x"},
+            {"name": "\x1b", "open": CHAT}, "nope", {"name": 5}], "more": "2"},
+        "../x": _held("x"), "claude-22222222": "nope"})))["chats"]
+    assert list(chats) == ["claude-1a2b3c4d"]
+    (only,) = chats["claude-1a2b3c4d"]["list"]
+    assert only["name"].isprintable() and only["open"] is None
+    assert sk.parse_bar(json.dumps(_bar(chats=["x"])))["chats"] is None
+
+
+def test_more_chats_and_a_narrow_pane():
+    bar = _bar(chats=_held("小林", "联调群", "发布群", more=2))
+    assert _strip(render_shikigami_line(bar, theme=THEME, lang="zh")) == (
+        "式神 ● 小林、联调群、发布群、还有 2 个  ·  暂停")
+    narrow = render_shikigami_line(bar, theme=THEME, lang="zh", max_width=34)
+    assert _strip(narrow) == "式神 ● 小林、还有 4 个  ·  暂停"
+    assert visible_width(narrow) <= 34
+    least = render_shikigami_line(bar, theme=THEME, lang="zh", max_width=18)
+    assert _strip(least) == "式神 ●  ·  暂停"
+    paused = _bar("paused", chats=_held("小林"))
+    assert _strip(render_shikigami_line(paused, theme=THEME, lang="zh")) == (
+        "式神 ● 已暂停  ·  恢复")
 
 
 @pytest.mark.parametrize("style", ["aurora", "classic"])

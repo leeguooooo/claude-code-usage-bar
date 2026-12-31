@@ -18,7 +18,7 @@ _LINK_CLOSE = "\x1b]8;;\x07"
 _SAFE_URL_RE = re.compile(
     r"https?://[!-~]+"
     # The on-call line's own links (shikigami.py); no other custom scheme.
-    r"|shikigami://oncall/(?:open|(?:pause|resume)\?t=[A-Za-z0-9_-]{16,128})")
+    r"|shikigami://oncall/(?:open|(?:pause|resume|chat)\?t=[A-Za-z0-9_-]{16,128})")
 
 
 def hyperlink(text: str, url: Optional[str]) -> str:

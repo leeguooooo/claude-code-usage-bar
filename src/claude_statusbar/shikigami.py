@@ -1,9 +1,12 @@
-"""shikigami on-call line: `式神 ● 1 人 2 群 · 暂停`, with clickable open / toggle.
+"""shikigami on-call line: `式神 ● 小林、联调群 · 暂停`, with clickable parts.
 
-The only interface we depend on is ``shikigami lark oncall bar --json`` (v1).
-It exits non-zero when on-call isn't set up, and the whole line hides.
+The only interface we depend on is ``shikigami lark oncall bar chats --json``
+(v1). It exits non-zero when on-call isn't set up, and the whole line hides.
+``chats`` says which session has which chats in hand; a session is only ever
+handed its own. A shikigami from before that ignores the word ``chats`` and
+only counts; an unknown flag it would refuse.
 
-The state is machine-wide, so there is one cache for all sessions. Rendering
+One answer covers the machine, so there is one cache for all sessions. Rendering
 only reads it; a stale one starts a background refresh. shikigami touches
 ``shikigami.dirty`` after every change, which makes older data stale at once
 instead of after TTL_SECONDS.
@@ -33,6 +36,9 @@ _OPEN_URL = "shikigami://oncall/open"
 _TOGGLE_RE = re.compile(r"shikigami://oncall/(pause|resume)\?t=[A-Za-z0-9_-]{16,128}")
 _ACTION_FOR = {"on": "pause", "paused": "resume"}
 _STATES = {"on", "idle", "paused", "down"}
+_CHAT_RE = re.compile(r"shikigami://oncall/chat\?t=[A-Za-z0-9_-]{16,128}")
+_OWNER_RE = re.compile(r"[a-z]+-[0-9a-z]{4,64}")
+MAX_CHATS, MAX_NAME = 3, 40
 
 
 def _cache_root() -> Path:
@@ -67,6 +73,36 @@ def _count(value) -> Optional[int]:
     return None
 
 
+def _name(value) -> str:
+    """Others choose what a chat is called: nothing in it may steer the terminal."""
+    if not isinstance(value, str):
+        return ""
+    plain = "".join(ch if ch.isprintable() else " " for ch in value)
+    return " ".join(plain.split())[:MAX_NAME]
+
+
+def _chats(value) -> Optional[dict]:
+    """Chats by the address of their session; None from a shikigami that only counts."""
+    if not isinstance(value, dict):
+        return None
+    out = {}
+    for owner, held in value.items():
+        if not _OWNER_RE.fullmatch(owner) or not isinstance(held, dict):
+            continue
+        items = held.get("list")
+        chats = []
+        for item in items if isinstance(items, list) else []:
+            name = _name(item.get("name")) if isinstance(item, dict) else ""
+            if name:
+                link = item.get("open")
+                ok = isinstance(link, str) and _CHAT_RE.fullmatch(link)
+                chats.append({"name": name, "open": link if ok else None})
+        if chats:
+            more = (_count(held.get("more")) or 0) + max(0, len(chats) - MAX_CHATS)
+            out[owner] = {"list": chats[:MAX_CHATS], "more": more}
+    return out
+
+
 def parse_bar(stdout: str) -> Optional[dict]:
     """Validated ``bar --json`` output, or None. A toggle link is kept only
     when it is the action that fits the state."""
@@ -90,6 +126,7 @@ def parse_bar(stdout: str) -> Optional[dict]:
         "groups": _count(data.get("groups")),
         "open": _OPEN_URL if data.get("open") == _OPEN_URL else None,
         "toggle": toggle,
+        "chats": _chats(data.get("chats")),
     }
 
 
@@ -121,15 +158,28 @@ def is_fresh(entry: Optional[dict], dirty_ns: int) -> bool:
 
 
 def _view(entry: Optional[dict]) -> Optional[dict]:
-    """What to draw, or None to hide it — also when on-call is idle: nobody is
-    being answered for and there is nothing to resume."""
+    """The last good answer, unless it is too old."""
     if entry is None or not isinstance(entry.get("bar"), dict):
         return None
     good_ts = entry.get("good_ts")
     if (not isinstance(good_ts, (int, float))
             or not 0 <= time.time() - good_ts < KEEP_LAST_S):
         return None
-    return entry["bar"] if entry["bar"]["state"] != "idle" else None
+    return entry["bar"]
+
+
+def _for_session(bar: dict, session_id: str) -> Optional[dict]:
+    """What to draw in one session, with its own chats and nobody else's. None
+    hides it: on-call is idle, and this session has nothing in hand."""
+    chats = bar.get("chats")
+    own = None
+    if isinstance(chats, dict):
+        # The address that ocs and shikigami give a Claude Code session.
+        own = chats.get("claude-" + session_id[:8].lower()) if session_id else None
+        # Counts of the whole machine would read as those of this session.
+        bar = {**bar, "all": False, "people": None, "groups": None}
+    bar = {**bar, "chats": own}
+    return bar if bar["state"] != "idle" or own else None
 
 
 def refresh() -> None:
@@ -157,7 +207,7 @@ def _collect(previous: Optional[dict]) -> dict:
     import subprocess  # lazy — keep the render path import-light
     try:
         proc = subprocess.run(
-            [exe, "lark", "oncall", "bar", "--json"],
+            [exe, "lark", "oncall", "bar", "chats", "--json"],
             stdin=subprocess.DEVNULL, capture_output=True, text=True,
             encoding="utf-8", errors="replace", timeout=COMMAND_TIMEOUT_S)
     except subprocess.TimeoutExpired:
@@ -201,7 +251,7 @@ def _spawn_refresh(dirty_ns: int) -> None:
         pass
 
 
-def oncall_status() -> Optional[dict]:
+def oncall_status(session_id: str = "") -> Optional[dict]:
     """Cached on-call state for the renderer; never blocks on shikigami."""
     if find_shikigami() is None:
         return None
@@ -209,7 +259,8 @@ def oncall_status() -> Optional[dict]:
     dirty_ns = _dirty_ns()
     if not is_fresh(entry, dirty_ns):
         _spawn_refresh(dirty_ns)
-    return _view(entry)
+    bar = _view(entry)
+    return _for_session(bar, session_id) if bar else None
 
 
 if __name__ == "__main__":

@@ -1325,7 +1325,7 @@ def main(json_output: bool = False,
     if cfg.show_shikigami:
         try:
             from .shikigami import oncall_status
-            _oncall = oncall_status()
+            _oncall = oncall_status(str(stdin_data.get('session_id') or ''))
             if _oncall:
                 cwd_kwargs = {**cwd_kwargs, "shikigami": _oncall}
         except Exception:
