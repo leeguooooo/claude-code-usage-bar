@@ -22,6 +22,9 @@ def home(tmp_path, monkeypatch):
     monkeypatch.setenv("HOME", str(tmp_path))
     monkeypatch.setenv("PATH", str(tmp_path / "bin"))
     monkeypatch.setattr(ocs, "find_ocs", _REAL_FIND_OCS)
+    # A busy CI machine may take seconds to start the fake one.
+    monkeypatch.setattr(ocs, "BAR_TIMEOUT_S", 30)
+    monkeypatch.setattr(ocs.refresh, "__defaults__", (30,))
     return tmp_path
 
 

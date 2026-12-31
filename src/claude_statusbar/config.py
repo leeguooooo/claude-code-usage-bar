@@ -68,7 +68,7 @@ class StatusbarConfig:
     show_ocs: bool = True
     # shikigami on-call state with clickable open / pause / resume. Auto-hides
     # unless shikigami is installed (macOS) and its on-call is set up; only
-    # ever runs `shikigami lark oncall bar --json`, in the background.
+    # ever runs `shikigami lark oncall bar chats --json`, in the background.
     show_shikigami: bool = True
     # Working-directory segment (#30): workspace.current_dir from statusLine
     # stdin (falls back to cwd), rendered on the identity line — or its own
