@@ -39,7 +39,7 @@ give a short confirmation (one line, no lecture).
 | Toggle prompt-cache countdown | `cs config set show_cache_age true\|false` |
 | Toggle project + branch 2nd line | `cs config set show_project_branch true\|false` (default `true`) |
 | Toggle the ocs line (`ocs boss · ✉3 · lan win`: session name or id, unread DMs, LAN peers in contact) | `cs config set show_ocs true\|false` (default `true`) |
-| Toggle the shikigami on-call line (this session's chats and the state, with clickable chats, open and pause / resume; shares the ocs row; macOS, hidden when idle or on-call is not set up) | `cs config set show_shikigami true\|false` (default `true`) |
+| Toggle the shikigami on-call line (this session's chats and the state, with clickable chats, open and pause / resume; shares the ocs row; macOS, hidden when idle and this session has no chats, or when on-call is not set up) | `cs config set show_shikigami true\|false` (default `true`) |
 | Toggle todo progress (`▸ task 3/7`, 3rd line) | `cs config set show_todos true\|false` (default `true`) |
 | Toggle active-tool indicator `◐` (3rd line) | `cs config set show_tools true\|false` |
 | Toggle completed-tool rollup `✓ name×N` (3rd line) | `cs config set show_tool_rollup true\|false` (default off — volume tally) |
